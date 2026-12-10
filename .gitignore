@@ -7,8 +7,8 @@ notes/
 .env
 
 # Generated data and logs (scripts regenerate them)
-data/
-logs/
+/data/
+/logs/
 *.parquet
 
 # Python
