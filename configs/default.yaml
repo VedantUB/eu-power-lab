@@ -1,0 +1,25 @@
+# Project settings. Secrets live in .env, never here.
+
+market:
+  zone: DE_LU                     # entsoe-py country code
+  eic: 10Y1001A1001A82H           # ENTSO-E code for the same zone
+  timezone: Europe/Berlin         # delivery days and calendar features use local time
+  mtu_switch: "2025-10-01"        # day-ahead prices move from 60-min to 15-min on this delivery day
+
+period:
+  start: "2023-01-01"
+  test_start: "2025-01-01"        # models never see data from here on during fitting
+  end: null                       # null = up to the latest published delivery day
+
+download:
+  # One request per calendar year per series; each year is cached as data/raw/entsoe/<series>/<year>.parquet
+  series: [prices, load, wind_solar_forecast, wind_solar_actual]
+  retries: 3
+  backoff_seconds: 20             # ENTSO-E sometimes returns 5xx; wait, then try again
+
+paths:
+  raw: data/raw
+  interim: data/interim
+  processed: data/processed
+  logs: logs
+  reports: reports

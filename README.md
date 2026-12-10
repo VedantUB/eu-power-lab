@@ -25,7 +25,17 @@ See [docs/data_sources.md](docs/data_sources.md).
 
 ## How to run
 
-_Setup instructions will be added with the project skeleton._
+Requirements: [uv](https://docs.astral.sh/uv/) and GNU make. uv installs Python 3.11 itself.
+
+```bash
+cp .env.example .env   # then fill in ENTSOE_TOKEN (free, from the ENTSO-E Transparency Platform)
+make setup             # create .venv and install dependencies
+make data              # download ENTSO-E data to data/raw (one parquet per series and year) and run data checks
+make test              # run the test suite
+make lint              # ruff lint and format check
+```
+
+Settings (bidding zone, dates, paths) are in `configs/default.yaml`.
 
 ## Documentation
 

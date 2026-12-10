@@ -1,0 +1,4 @@
+# Store text files with LF in the repo whatever the OS, so diffs do not show line-ending noise
+* text=auto eol=lf
+*.parquet binary
+*.png binary

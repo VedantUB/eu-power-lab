@@ -1,0 +1,35 @@
+# Every recipe is a plain `uv run ...` or `echo` command, so it works the same in
+# Windows cmd and in a Unix shell. Run `make <target>` from the repo root.
+
+.PHONY: setup data features backtest battery extract evaluate report test lint
+
+setup:      ## create .venv with Python 3.11 and install all dependencies
+	uv sync
+
+data:       ## download ENTSO-E series to data/raw (one parquet per year) and run data checks
+	uv run python -m eupl.data.download
+
+features:
+	@echo "features: not implemented yet"
+
+backtest:
+	@echo "backtest: not implemented yet"
+
+battery:
+	@echo "battery: not implemented yet"
+
+extract:
+	@echo "extract: not implemented yet"
+
+evaluate:
+	@echo "evaluate: not implemented yet"
+
+report:
+	@echo "report: not implemented yet"
+
+test:
+	uv run pytest
+
+lint:       ## check style and likely bugs, then check formatting
+	uv run ruff check src tests
+	uv run ruff format --check src tests
