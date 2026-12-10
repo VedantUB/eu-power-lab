@@ -26,3 +26,15 @@ Template:
 - Broke / fixed: A80/A77 one-week queries returned errors (over 200 records); fixed by paging with `offset`. ENTSO-E's outage reason text turned out to be coded labels only, so it cannot be the Part B text source.
 - Open questions: (1) Part B text source: EEX German power UMMs (check terms of use first) vs news and operator press releases. (2) Forecast target resolution across the 2025-10-01 change: hourly or 15-min. Nord Pool UMM and Clean Energy Wire could not be reached from this machine; retry in a browser.
 - Next step: settle the two open questions and log them in decisions.md, then plan the project skeleton (pyproject, config, logging) and the ENTSO-E download module.
+
+## 2026-12-10 (session 2)
+- Done: decided on an hourly Phase 1 target (decisions.md). Built the repo skeleton: uv with Python 3.11, ruff, pytest, Makefile with plain `uv run` recipes, config loader, logging set-up. Built `make data`: one ENTSO-E request per series and calendar year, cached as data/raw/entsoe/<series>/<year>.parquet. Existing complete years are skipped, the current year is re-downloaded on every run, and data checks compare the number of time steps per local delivery day with the expected number (23/24/25 hourly, 92/96/100 quarter-hourly).
+- Results: one-month trial (prices, Oct 2025): 2,980 rows = 30 days x 96 + 100 on the 26 Oct clock change; 0 days with a wrong step count, 0 duplicates, 0 missing values. Tests: 14 passing. Full download incomplete: only prices 2026 (up to 2026-12-11) is cached.
+- Broke / fixed:
+  - The step-count check found that year-long price requests through entsoe-py 0.8.1 drop the 00:00 point of 31 December (2023, 2024, 2025); one-week requests return it. Fixed by re-fetching any short day on its own (`repair_short_days`); a first version of the fix skipped 31 December itself, which a unit test now covers.
+  - entsoe-py error messages contain the request URL with the API token, which ended up in logs/download.log (local, gitignored, never pushed). Fixed: tokens are redacted in all log messages and the log file was cleaned.
+  - `.gitignore` entry `data/` also ignored the code package src/eupl/data/; anchored to `/data/` and `/logs/`.
+  - In step 0, a DST count error blamed on entsoe-py was a bug in my own probe script (`+ pd.Timedelta(days=1)` adds 24 hours, not one calendar day); corrected in data_sources.md.
+  - Not fixed: ENTSO-E answered HTTP 599 to every request for about 11 minutes (5 attempts with 60-300 s waits) and once failed DNS resolution, so the full download stopped. entsoe-py also splits "one year" into several paged or monthly HTTP requests internally (load is split by month), so a year is never a single HTTP call.
+- Open questions: does ENTSO-E's 599 come from server load or from a per-token limit? If it persists, should prices fall back to Energy-Charts for the gap years (it matched ENTSO-E exactly in step 0)?
+- Next step: re-run `make data` when ENTSO-E is responsive; then commit reports/tables/data_checks.csv and plan the hourly panel (data/interim).
