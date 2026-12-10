@@ -44,3 +44,9 @@ Template:
 - Alternatives considered: ENTSO-E A80 reason text (only coded labels such as "Other"); Nord Pool UMM (mostly Nordic assets, not reachable in the check); LLM-generated texts (rejected: the model would be scored on text it wrote itself).
 - Why: UMMs are written by plant operators, cover the same units as ENTSO-E A80, and so allow a structured cross-check. News adds messier, less formal text, which is a fairer test of extraction.
 - Revisit when: EEX's terms forbid automated collection (then collect UMMs by hand from the public page), or the two sources give fewer than 100 usable items.
+
+## 2026-12-10: Energy-Charts as fallback for missing price years
+- Decision: if ENTSO-E still fails for a complete year of prices after 3 attempts spaced 30 minutes apart (about an hour), fill that year from the Energy-Charts API. Each price row has a `source` column (`entsoe` or `energy_charts`). Energy-Charts is used only after it matches the cached ENTSO-E prices for 2026 on every timestamp (tolerance 0.01 EUR/MWh); the comparison is written to reports/tables/price_source_check.csv. Load, wind, solar and their forecasts stay ENTSO-E only. The current year never falls back: if its refresh fails, the cached copy is kept.
+- Alternatives considered: keep retrying ENTSO-E only (blocks Phase 1 on an unreliable API); SMARD (weekly files, more requests); using Energy-Charts for everything (it is a secondary aggregator, and ENTSO-E is the official source for the other series).
+- Why: in the feasibility check Energy-Charts matched ENTSO-E sequence 1 exactly (0.00 EUR/MWh) on three days, and on all 33,024 shared quarter-hours of 2026. It returns a full year in one request in 4-16 s. The source column keeps the origin of every row visible to later steps.
+- Revisit when: ENTSO-E becomes reliable again (re-download those years from ENTSO-E), or the 2026 comparison stops matching.

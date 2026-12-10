@@ -62,7 +62,13 @@ Correction: a first version of this check reported wrong counts on DST days. The
 ### 7. ENTSO-E is sometimes unavailable
 During the check ENTSO-E returned a connection error and then HTTP 599 on a load request, and earlier calls took up to 21 s. Downloads need retries with back-off, monthly chunks, and a cache in `data/raw/`, so a failure part-way does not mean starting again.
 
-### 8. Outage requests need paging
+### 8. Year-long ENTSO-E requests can lose points or whole days
+Found by the per-day step-count check on the cached year files: the 00:00 point of 31 December was missing in 2023, 2024 and 2025, and **the whole of 2026-11-21** was missing in 2026. Short requests (one day or one week) return the missing data. The download re-fetches any short or missing day on its own, and `--check-only` reports short days in cached files (reports/tables/data_checks_short_days.csv).
+
+### 9. Energy-Charts as a fallback for prices
+One request per year (4-16 s). Its `start` and `end` parameters are local calendar dates and `end` is included. The 2023 year came back complete (8,760 hours, every day correct, including 31 December). On 2026 it matched ENTSO-E exactly on all 33,024 shared quarter-hours. Licence field: "CC BY 4.0 ... from Bundesnetzagentur | SMARD.de".
+
+### 10. Outage requests need paging
 A80 and A77 return an error above 200 records per request (A80: 264 records in 7 days; A77: 599). One day of A80 came back as 165 XML files. Paging with `offset=200` worked.
 
 ## Part B: text sources

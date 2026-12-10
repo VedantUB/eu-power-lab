@@ -38,3 +38,10 @@ Template:
   - Not fixed: ENTSO-E answered HTTP 599 to every request for about 11 minutes (5 attempts with 60-300 s waits) and once failed DNS resolution, so the full download stopped. entsoe-py also splits "one year" into several paged or monthly HTTP requests internally (load is split by month), so a year is never a single HTTP call.
 - Open questions: does ENTSO-E's 599 come from server load or from a per-token limit? If it persists, should prices fall back to Energy-Charts for the gap years (it matched ENTSO-E exactly in step 0)?
 - Next step: re-run `make data` when ENTSO-E is responsive; then commit reports/tables/data_checks.csv and plan the hourly panel (data/interim).
+
+## 2026-12-10 (session 3)
+- Done: Energy-Charts fallback for missing complete price years (3 ENTSO-E attempts 30 min apart, then Energy-Charts after a 2026 comparison), with a `source` column on prices. Data checks now run on cached files (`--check-only`, and after a failed download) and write reports/tables/data_checks.csv plus data_checks_short_days.csv. First notebook, notebooks/01_data_quality.ipynb. Notebook rule added to the working rules.
+- Results: Energy-Charts vs cached ENTSO-E 2026: 33,024 shared quarter-hours, max abs diff 0.00 EUR/MWh. Cached 2026 prices: 344 days checked; 2026-03-29 has 92 and 2026-10-25 has 100 quarter-hours (correct); 2026-11-21 is missing entirely. Tests: 20 passing.
+- Broke / fixed: the step-count check only counted days that had rows, so a fully missing day (2026-11-21) passed unnoticed; it now lists every calendar day and a missing day shows n = 0. A pandas deprecation warning printed a local file path into the notebook output; replaced the deprecated call before committing.
+- Open questions: none new. ENTSO-E download of 2023-2025 and all non-price series is still pending.
+- Next step: re-run `make data` tomorrow (fallback applies to prices only); re-run notebook 01 once 2025 is cached to show the MTU switch; then plan 02_baselines.
