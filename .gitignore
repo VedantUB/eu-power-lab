@@ -1,0 +1,35 @@
+# Private working files
+CLAUDE.local.md
+.claude/
+notes/
+
+# Secrets
+.env
+
+# Generated data and logs (scripts regenerate them)
+data/
+logs/
+*.parquet
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+*.egg-info/
+dist/
+build/
+
+# R / Quarto
+.Rhistory
+.Rproj.user/
+r/*_files/
+r/.quarto/
+
+# OS and editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
