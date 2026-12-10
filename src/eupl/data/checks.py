@@ -26,7 +26,11 @@ def expected_steps(day: pd.Timestamp | str, tz: str, minutes: int) -> int:
 
 
 def steps_per_day(
-    index: pd.DatetimeIndex, tz: str, minutes_for_day: Callable[[pd.Timestamp], int]
+    index: pd.DatetimeIndex,
+    tz: str,
+    minutes_for_day: Callable[[pd.Timestamp], int],
+    first_day: str | pd.Timestamp | None = None,
+    last_day: str | pd.Timestamp | None = None,
 ) -> pd.DataFrame:
     """Compare the number of timestamps per local day with the expected number.
 
@@ -39,6 +43,10 @@ def steps_per_day(
     minutes_for_day : callable
         Resolution in minutes for a given local day. Prices switch from 60 to 15 on
         2025-10-01, so the expected count depends on the day.
+    first_day, last_day : str or pd.Timestamp, optional
+        Local calendar days that must all be present. Default: first and last day in the
+        data. Every day in between is listed, so a day with no rows at all shows ``n = 0``
+        (ENTSO-E's 2026 year request silently left out 2026-11-21).
 
     Returns
     -------
@@ -47,6 +55,11 @@ def steps_per_day(
     """
     local_day = index.tz_convert(tz).normalize().tz_localize(None)
     n = pd.Series(1, index=local_day).groupby(level=0).sum()
+    # groupby only sees days that have rows; reindex over the full calendar so a missing
+    # day appears with n = 0 instead of disappearing from the check.
+    first = pd.Timestamp(first_day) if first_day is not None else local_day.min()
+    last = pd.Timestamp(last_day) if last_day is not None else local_day.max()
+    n = n.reindex(pd.date_range(first, last, freq="D"), fill_value=0)
     out = pd.DataFrame({"n": n})
     out["expected"] = [expected_steps(d, tz, minutes_for_day(d)) for d in out.index]
     out["ok"] = out["n"] == out["expected"]

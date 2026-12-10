@@ -26,8 +26,8 @@ def test_day_bounds_are_local_midnights_not_24_hours():
 
 def test_complete_clock_change_days_pass():
     idx = local_day_index("2023-03-26", 60).append(local_day_index("2023-10-29", 60))
-    out = steps_per_day(idx, TZ, lambda d: 60)
-    assert out["ok"].all()
+    out = steps_per_day(idx, TZ, lambda d: 60).loc[["2023-03-26", "2023-10-29"]]
+    assert out["ok"].all()  # the days in between have no rows and are (correctly) not ok
     assert out["n"].tolist() == [23, 25]
 
 
@@ -48,3 +48,16 @@ def test_check_series_ignores_last_day_and_counts_duplicates():
     assert s["days_wrong_step_count"] == 1  # 2025-10-02 has 97 rows because of the duplicate
     assert s["duplicate_timestamps"] == 1
     assert s["last_day_steps"] == "40/96"
+
+
+def test_a_day_with_no_rows_is_reported_not_skipped():
+    idx = local_day_index("2026-11-20", 15).append(local_day_index("2026-11-22", 15))
+    out = steps_per_day(idx, TZ, lambda d: 15)
+    assert out.loc["2026-11-21", "n"] == 0
+    assert not out.loc["2026-11-21", "ok"]
+
+
+def test_explicit_window_catches_missing_first_and_last_days():
+    idx = local_day_index("2026-01-02", 15)
+    out = steps_per_day(idx, TZ, lambda d: 15, first_day="2026-01-01", last_day="2026-01-03")
+    assert out["n"].tolist() == [0, 96, 0]
