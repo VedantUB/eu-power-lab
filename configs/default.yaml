@@ -16,6 +16,11 @@ download:
   series: [prices, load, wind_solar_forecast, generation]  # generation = actuals per fuel, incl. wind and solar
   retries: 5
   backoff_seconds: 60             # ENTSO-E returns 599 in bursts; wait 60, 120, 180 s...
+  price_fallback:                 # prices only; load, wind and solar stay ENTSO-E only
+    entsoe_attempts: 3            # for a missing complete year: try ENTSO-E 3 times...
+    spacing_minutes: 30           # ...30 min apart (0, 30, 60 min), then use Energy-Charts
+    reference_year: 2026          # Energy-Charts must match cached ENTSO-E on this year first
+    tolerance_eur_mwh: 0.01
 
 paths:
   raw: data/raw

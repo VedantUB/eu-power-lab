@@ -17,6 +17,7 @@ from entsoe import EntsoePandasClient
 from entsoe.exceptions import NoMatchingDataError
 
 from eupl.config import Config, get_secret, load_config
+from eupl.data import energy_charts
 from eupl.data.checks import check_series, day_bounds, steps_per_day
 from eupl.logging_setup import setup_logging
 
@@ -46,9 +47,11 @@ def _generation(c: EntsoePandasClient, zone: str, s: pd.Timestamp, e: pd.Timesta
 
 # Each entry: series name -> function returning a DataFrame with snake_case columns.
 QUERIES: dict[str, Callable[..., pd.DataFrame]] = {
-    "prices": lambda c, z, s, e: c.query_day_ahead_prices(z, start=s, end=e).to_frame(
-        "price_eur_mwh"
-    ),
+    "prices": lambda c, z, s, e: (
+        c.query_day_ahead_prices(z, start=s, end=e)
+        .to_frame("price_eur_mwh")
+        .assign(source="entsoe")
+    ),  # Energy-Charts rows say "energy_charts" (fallback)
     "load": lambda c, z, s, e: c.query_load_and_forecast(z, start=s, end=e).rename(
         columns={"Forecasted Load": "load_forecast_mw", "Actual Load": "load_actual_mw"}
     ),
@@ -59,9 +62,18 @@ QUERIES: dict[str, Callable[..., pd.DataFrame]] = {
 }
 
 
-def fetch(cfg: Config, client: EntsoePandasClient, series: str, start, end) -> pd.DataFrame:
-    """Fetch one series for ``[start, end)``, with retries; return it indexed in UTC."""
-    tries, wait = cfg["download"]["retries"], cfg["download"]["backoff_seconds"]
+def fetch(
+    cfg: Config, client: EntsoePandasClient, series: str, start, end, waits=None
+) -> pd.DataFrame:
+    """Fetch one series for ``[start, end)``, with retries; return it indexed in UTC.
+
+    ``waits`` lists the seconds to wait after each failed attempt; the default grows
+    linearly (60, 120, 180, ... s for ``retries`` attempts).
+    """
+    if waits is None:
+        b = cfg["download"]["backoff_seconds"]
+        waits = [b * k for k in range(1, cfg["download"]["retries"])]
+    tries = len(waits) + 1
     for attempt in range(1, tries + 1):
         t0 = time.perf_counter()
         try:
@@ -81,7 +93,7 @@ def fetch(cfg: Config, client: EntsoePandasClient, series: str, start, end) -> p
             )
             if attempt == tries:
                 raise
-            time.sleep(wait * attempt)  # wait longer after each failure
+            time.sleep(waits[attempt - 1])
     # entsoe-py can return points past `end` (seen on 2023-03-26), so trim to [start, end).
     df = df[(df.index >= start) & (df.index < end)].tz_convert("UTC")
     df.index.name = "timestamp_utc"
@@ -133,10 +145,61 @@ def download(cfg: Config, client: EntsoePandasClient, series: list[str], years: 
             if path.exists() and complete:
                 log.info("%s %d: cached, skipped (%s)", name, year, path.name)
                 continue
-            df = repair_short_days(
-                cfg, client, name, fetch(cfg, client, name, start, end), complete
-            )
+            if name == "prices" and complete:
+                df = prices_with_fallback(cfg, client, start, end)
+            else:
+                try:
+                    df = fetch(cfg, client, name, start, end)
+                except Exception:
+                    if path.exists():  # current year: keep yesterday's copy rather than nothing
+                        log.warning("%s %d: refresh failed, kept cached file", name, year)
+                        continue
+                    raise
+            if "source" not in df or (df["source"] == "entsoe").all():  # repairs use ENTSO-E
+                df = repair_short_days(cfg, client, name, df, complete)
             df.to_parquet(path)
+
+
+def prices_with_fallback(cfg: Config, client, start, end) -> pd.DataFrame:
+    """Fetch a complete year of prices from ENTSO-E, or from Energy-Charts if ENTSO-E fails.
+
+    ENTSO-E gets ``entsoe_attempts`` tries spaced ``spacing_minutes`` apart. Energy-Charts
+    is only used after it matched the cached ENTSO-E prices of ``reference_year``.
+    """
+    fb = cfg["download"]["price_fallback"]
+    waits = [fb["spacing_minutes"] * 60] * (fb["entsoe_attempts"] - 1)
+    try:
+        return fetch(cfg, client, "prices", start, end, waits=waits)
+    except NoMatchingDataError:
+        raise
+    except Exception as exc:
+        log.warning("prices %s: ENTSO-E failed, trying Energy-Charts: %s", start.year, redact(exc))
+    verify_fallback(cfg)
+    return energy_charts.fetch_prices(start, end)
+
+
+def verify_fallback(cfg: Config) -> None:
+    """Check Energy-Charts against cached ENTSO-E prices; raise if they do not match.
+
+    Writes reports/tables/price_source_check.csv either way.
+    """
+    fb = cfg["download"]["price_fallback"]
+    year = fb["reference_year"]
+    path = cfg.path("raw") / "entsoe" / "prices" / f"{year}.parquet"
+    if not path.exists():
+        raise RuntimeError(f"cannot verify Energy-Charts: no cached ENTSO-E prices for {year}")
+    ref = pd.read_parquet(path)
+    ref = ref[ref.get("source", "entsoe") == "entsoe"]["price_eur_mwh"]
+    tz = cfg["market"]["timezone"]
+    start, _ = day_bounds(ref.index.min(), tz)
+    _, end = day_bounds(ref.index.max(), tz)
+    ec = energy_charts.fetch_prices(start.tz_convert(tz), end.tz_convert(tz))["price_eur_mwh"]
+    result = {"reference_year": year, **energy_charts.compare(ref, ec, fb["tolerance_eur_mwh"])}
+    out = cfg.path("reports") / "tables" / "price_source_check.csv"
+    pd.DataFrame([result]).to_csv(out, index=False)
+    log.info("price source check: %s", result)
+    if not result["match"]:
+        raise RuntimeError(f"Energy-Charts does not match ENTSO-E on {year}; not using it")
 
 
 def repair_short_days(
@@ -169,17 +232,39 @@ def repair_short_days(
     return df
 
 
-def run_checks(cfg: Config, series: list[str]) -> pd.DataFrame:
-    """Check every cached series and write reports/tables/data_checks.csv."""
-    rows = []
+def check_cache(cfg: Config, series: list[str]) -> pd.DataFrame:
+    """Check every cached (series, year) file over its full calendar window.
+
+    Writes reports/tables/data_checks.csv (one row per file) and
+    reports/tables/data_checks_short_days.csv (one row per day with the wrong step count,
+    including days with no rows at all). The last day of the current year is reported but
+    not counted, as it may still be published during the day.
+    """
+    tz = cfg["market"]["timezone"]
+    rows, short = [], []
     for name in series:
-        files = sorted((cfg.path("raw") / "entsoe" / name).glob("*.parquet"))
-        df = pd.concat(pd.read_parquet(f) for f in files).sort_index()
-        rows.append(check_series(df, name, cfg["market"]["timezone"], minutes_for(name, cfg)))
+        for f in sorted((cfg.path("raw") / "entsoe" / name).glob("*.parquet")):
+            df = pd.read_parquet(f)
+            start, end, complete = year_window(int(f.stem), tz)
+            last_day = end.tz_localize(None) - pd.DateOffset(days=1)
+            per_day = steps_per_day(df.index, tz, minutes_for(name, cfg), start.date(), last_day)
+            counted = per_day if complete else per_day.iloc[:-1]
+            bad = counted[~counted["ok"]]
+            short += [{"series": name, "day": d.date(), **r} for d, r in bad.iterrows()]
+            rows.append({
+                "series": name, "year": int(f.stem), "complete_year": complete,
+                "sources": ",".join(sorted(df["source"].unique())) if "source" in df else "entsoe",
+                "rows": len(df), "days": len(per_day), "days_wrong_step_count": len(bad),
+                "days_missing": int((bad["n"] == 0).sum()),
+                "duplicate_timestamps": int(df.index.duplicated().sum()),
+                "missing_values": int(df.isna().sum().sum()),
+            })  # fmt: skip
     out = pd.DataFrame(rows)
-    path = cfg.path("reports") / "tables" / "data_checks.csv"
-    out.to_csv(path, index=False)
-    log.info("data checks written to %s", path.relative_to(cfg.root))
+    tables = cfg.path("reports") / "tables"
+    out.to_csv(tables / "data_checks.csv", index=False)
+    cols = ["series", "day", "n", "expected", "ok"]
+    pd.DataFrame(short, columns=cols).to_csv(tables / "data_checks_short_days.csv", index=False)
+    log.info("data checks written to %s", tables.relative_to(cfg.root))
     return out
 
 
@@ -190,6 +275,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--series", nargs="+", default=cfg["download"]["series"], choices=list(QUERIES))
     p.add_argument("--years", nargs="+", type=int)
     p.add_argument(
+        "--check-only", action="store_true", help="only check the cached files, no download"
+    )
+    p.add_argument(
         "--trial",
         metavar="YYYY-MM",
         help="fetch one month, run the checks, write nothing to data/raw",
@@ -197,11 +285,14 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
     log = setup_logging(cfg.path("logs"), "download")
     tz = cfg["market"]["timezone"]
-    client = EntsoePandasClient(api_key=get_secret("ENTSOE_TOKEN"))
     t0 = time.perf_counter()
     log.info("start: series=%s years=%s trial=%s", args.series, args.years, args.trial)
 
-    if args.trial:
+    stopped = False
+    if args.check_only:
+        summary = check_cache(cfg, args.series)
+    elif args.trial:
+        client = EntsoePandasClient(api_key=get_secret("ENTSOE_TOKEN"))
         start = pd.Timestamp(f"{args.trial}-01", tz=tz)
         end = (start.tz_localize(None) + pd.DateOffset(months=1)).tz_localize(tz)
         summary = pd.DataFrame(
@@ -214,25 +305,27 @@ def main(argv: list[str] | None = None) -> int:
         first = pd.Timestamp(cfg["period"]["start"]).year
         years = args.years or list(range(first, pd.Timestamp.now(tz=tz).year + 1))
         try:
+            client = EntsoePandasClient(api_key=get_secret("ENTSOE_TOKEN"))
             download(cfg, client, args.series, years)
         except Exception as exc:
             # Log one clean line instead of a traceback, which would print the token in the URL.
             # Years already cached are kept, so the next run resumes where this one stopped.
             log.error("download stopped: %s: %s", type(exc).__name__, redact(exc))
-            return 1
-        summary = run_checks(cfg, args.series)
+            stopped = True
+        summary = check_cache(cfg, args.series)  # check whatever is cached, even after a failure
 
-    log.info("checks:\n%s", summary.drop(columns="wrong_days").to_string(index=False))
+    shown = summary.drop(columns="wrong_days", errors="ignore")
+    log.info("checks:\n%s", shown.to_string(index=False))
     failed = summary[(summary["days_wrong_step_count"] > 0) | (summary["duplicate_timestamps"] > 0)]
     for _, r in failed.iterrows():
         log.error(
-            "%s: %d days with wrong step count: %s",
+            "%s %s: %d days with wrong step count (see data_checks_short_days.csv)",
             r["series"],
+            r.get("year", ""),
             r["days_wrong_step_count"],
-            r["wrong_days"],
         )
-    log.info("end: %.1f s, %d series failed checks", time.perf_counter() - t0, len(failed))
-    return 1 if len(failed) else 0
+    log.info("end: %.1f s, %d files/series failed checks", time.perf_counter() - t0, len(failed))
+    return 1 if len(failed) or stopped else 0
 
 
 if __name__ == "__main__":

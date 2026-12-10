@@ -1,0 +1,2 @@
+series,year,complete_year,sources,rows,days,days_wrong_step_count,days_missing,duplicate_timestamps,missing_values
+prices,2026,False,entsoe,33024,345,1,1,0,0

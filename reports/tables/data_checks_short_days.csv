@@ -1,0 +1,2 @@
+series,day,n,expected,ok
+prices,2026-11-21,0,96,False
