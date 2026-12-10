@@ -1,12 +1,103 @@
 # Data sources
 
-_Filled in during the feasibility check (session 1)._
+Feasibility check run on 2026-12-10 with live test requests against each source. "Checked" means a real request returned data; anything not yet tested is marked _unchecked_.
 
-| Data | Source | Access | Resolution | Known quirks |
-|---|---|---|---|---|
-| Day-ahead prices DE-LU | ENTSO-E (documentType A44) | Token | 60 min, 15 min after the MTU change | |
-| Load and load forecast | ENTSO-E (A65) | Token | | |
-| Wind and solar actual + day-ahead forecast | ENTSO-E (A69 / A75) | Token | | |
-| Generation unit unavailability | ENTSO-E (A80) | Token | Event-based | |
-| Backup / cross-check | Energy-Charts API, SMARD | No key | | |
-| Outage and market text (Part B) | _to decide_ | | | |
+## Summary
+
+| Data | Source | Access | Resolution | Status | Known quirks |
+|---|---|---|---|---|---|
+| Day-ahead prices DE-LU | ENTSO-E A44 | Token | PT60M until 30 Sep 2025, PT15M from 1 Oct 2025 (delivery day) | Checked: 2023 full year, Sep/Oct 2025, Dec 2026 | Two price series per day; only sequence 1 is SDAC (see below). Compressed curves (A03). |
+| Actual load | ENTSO-E A65, processType A16 | Token | PT15M (already in 2023) | Checked: 30 Jun 2023, 2 Oct 2025 | |
+| Day-ahead load forecast | ENTSO-E A65, processType A01 | Token | PT15M (already in 2023) | Checked: 30 Jun 2023, 2 Oct 2025 | |
+| Wind and solar day-ahead forecast | ENTSO-E A69, processType A01 | Token | PT15M (already in 2023) | Checked: 30 Jun 2023, 2 Oct 2025 | Returned psrTypes B16 (solar), B18 (wind offshore), B19 (wind onshore). |
+| Actual generation per type | ENTSO-E A75, processType A16 | Token | PT15M (already in 2023) | Checked: 30 Jun 2023, 2 Oct 2025 | 17 series (16 psrTypes) in one day. Large responses (≈220 kB per day). |
+| Generation unit unavailability | ENTSO-E A80 | Token | Event-based | Checked: 1-7 Oct 2025 | Max 200 records per request; page with `offset`. Returned as a zip of XML files. |
+| Production unit unavailability | ENTSO-E A77 | Token | Event-based | Checked: 1-7 Oct 2025, paged with offset 0/200/400 = 599 records | Same 200-record limit and paging as A80. |
+| Backup prices and generation | Energy-Charts API (Fraunhofer ISE) | No key | 15 min after 1 Oct 2025, 60 min before | Checked | Matches ENTSO-E sequence 1 exactly. Response has `license_info` and `deprecated` fields: record both when caching. |
+| Backup prices | SMARD (Bundesnetzagentur), filter 4169, region DE-LU | No key | Hourly and quarter-hourly files, one per week | Checked: latest quarter-hour file, 15-min steps, values up to 2026-12-11 22:45 UTC | Each weekly file has empty (null) slots for future times. |
+| Outage and market text (Part B) | _to decide_: see below | | | | |
+
+ENTSO-E: every request took 7-21 s, including a full year of prices in one call (6.6 MB). The full 2023-to-now pull is therefore a few hundred requests, so it should be cached to `data/raw/` and never re-downloaded on each run.
+
+## Findings that change the design
+
+### 1. ENTSO-E A44 returns two price series for DE-LU; only sequence 1 is the SDAC price
+Each day has two TimeSeries, told apart by `classificationSequence_AttributeInstanceComponent.position`. Compared with Energy-Charts on three days:
+
+| Delivery day | Sequence 1 | Sequence 2 |
+|---|---|---|
+| 2023-06-30 | PT60M, max abs diff vs Energy-Charts 0.00 EUR/MWh | PT15M, max abs diff 53.95 |
+| 2025-09-29 | PT60M, diff 0.00 | PT15M, diff 261.72 |
+| 2025-10-02 | PT15M, diff 0.00 | PT15M, diff 56.93 |
+
+Sequence 2 is a different product, not identified in this check. **The parser must filter on sequence 1.** If both are kept, any de-duplication by timestamp gives a silently wrong target. Add a test for this.
+
+### 2. Compressed curves (curveType A03)
+ENTSO-E leaves out points whose value equals the previous point. On 2 Oct 2025 sequence 1 had 95 points for 96 quarter-hours. The parser must rebuild the full grid from period start, end and resolution, and carry the previous value forward. Counting points as a completeness check would wrongly flag these days as broken.
+
+### 3. 15-minute market time unit (MTU) from 1 Oct 2025
+Prices are hourly up to 30 Sep 2025 and 15-minute from 1 Oct 2025. Load, wind, solar and generation were already PT15M in 2023, so before the change the fundamentals are finer than the price. The backtest test period (2025-01-01 onward) crosses this change, so one forecast target resolution must be chosen. This is a decision to log in decisions.md before modelling.
+
+### 4. Bidding-zone codes and time zones
+| Source | DE-LU written as | Timestamps |
+|---|---|---|
+| ENTSO-E API | EIC `10Y1001A1001A82H` | UTC (`...Z`); a delivery day is 22:00Z-22:00Z in summer and 23:00Z-23:00Z in winter |
+| entsoe-py | `"DE_LU"` | Converted to Europe/Berlin |
+| Energy-Charts | `bzn=DE-LU` | Unix seconds (UTC) |
+| SMARD | region `DE-LU`, filter 4169 | Unix milliseconds; one file per week |
+
+The DE-LU zone exists since the DE-AT-LU split on 2018-10-01, so the whole 2023-to-now period uses one code.
+
+### 5. Clock changes (DST)
+A delivery day in local time (Europe/Berlin) has 23 hours (92 quarter-hours) on the last Sunday of March and 25 hours (100 quarter-hours) on the last Sunday of October. Energy-Charts returned exactly these counts (23, 25, 23 and 100) on 2023-03-26, 2023-10-29, 2025-03-30 and 2025-10-26. All internal storage should be in UTC, and Europe/Berlin should be used only for calendar features and for defining the delivery day.
+
+### 6. entsoe-py (version 0.8.1): correct values and timestamps, but returns extra points past the end
+Tested against Energy-Charts:
+- Normal days (2025-09-29 hourly, 2025-10-02 15-min): exact match (max abs diff 0.00), no duplicate timestamps. entsoe-py picks the SDAC series (sequence 1) and fills the compressed points correctly.
+- DST days (2023-03-26, 2023-10-29): timestamps are correct, with 23 and 25 hours in the local day.
+- Quirk: for 2023-03-26 it returned 25 points: the 23 hours of the day plus 00:00 and 01:00 of the next day. Results must be trimmed to the requested `[start, end)` window.
+
+Correction: a first version of this check reported wrong counts on DST days. The bug was in the test script, not in entsoe-py. The script set the day end to `start + pd.Timedelta(days=1)`, which adds 24 absolute hours, not one calendar day. On a 23-hour day that end falls at 01:00 the next day, and on a 25-hour day at 23:00 the same day. Use `pd.DateOffset(days=1)` or build day bounds from local dates. The data checks test the number of time steps per day (23/24/25 hours, 92/96/100 quarter-hours) because this mistake is easy to make and silent.
+
+### 7. ENTSO-E is sometimes unavailable
+During the check ENTSO-E returned a connection error and then HTTP 599 on a load request, and earlier calls took up to 21 s. Downloads need retries with back-off, monthly chunks, and a cache in `data/raw/`, so a failure part-way does not mean starting again.
+
+### 8. Outage requests need paging
+A80 and A77 return an error above 200 records per request (A80: 264 records in 7 days; A77: 599). One day of A80 came back as 165 XML files. Paging with `offset=200` worked.
+
+## Part B: text sources
+
+| Candidate | What it is | Result of the check | Verdict |
+|---|---|---|---|
+| ENTSO-E A80 reason text | `<text>` field on outage records | Only short coded labels: "Other" (31) and "External Factors" (7) in one day | Not usable as free text. Still the structured cross-check for Part B. |
+| EEX Transparency, German power UMMs (eex-transparency.com/power/de/umms/) | Operators' REMIT inside-information messages, including German plants, with Reason and Remarks free-text fields | Public page loads. Its table is filled from an EEX API that has no public documentation; that API was not called | Most promising, and covers the same plants as ENTSO-E A80. Check EEX's terms of use before collecting from it. |
+| Nord Pool UMM | REMIT messages (mostly Nordic and Baltic) | Connection failed from this machine (API and web site) | Retry from a browser; probably few DE assets anyway |
+| Clean Energy Wire | English-language German energy news | Connection failed | Retry from a browser |
+| Montel news | Trade press | RSS URL returned 404; articles mostly paywalled | Not suitable |
+| ACER REMIT list of inside information platforms | Lists all platforms where UMMs are published | Page loads | Use to find other platforms that publish German UMMs |
+
+Not recommended: generating texts from A80 records with an LLM. The gold set would then test the model on text the model itself wrote, and the hallucination rate would mean little.
+
+Chosen (see decisions.md, 2026-12-10): EEX German power UMMs as the main source, subject to EEX's terms of use; hand-collected news and operator press releases as the second source.
+
+## Gold set plan: 150 items by 15 Dec
+
+| Slice | Items | Source | Why it is in the set |
+|---|---|---|---|
+| Operator UMMs | 90 | EEX German power UMMs, unplanned and planned outages, Oct-Dec 2026 | Main use case. Each can be matched to an ENTSO-E A80/A77 record. |
+| News and press releases | 40 | German utility press pages, plus general energy news | Messier wording; tests extraction beyond templated messages. |
+| Negatives | 20 | Market-news items with no outage event (policy, prices, auctions) | Without texts that contain no event, the hallucination rate cannot be measured. |
+
+How to build it:
+1. **Collect (13 Dec):** save each text with its source URL and retrieval date to `data/raw/text/` (gitignored). Keep a small `items.csv` (id, source, url, date, slice). If EEX's terms forbid automated collection, copy the 90 UMMs by hand from the public page (about 2 hours).
+2. **Write labelling rules first (13 Dec):** one page in methodology.md that defines each schema field (asset, country, fuel, MW unavailable, start, end, planned or unplanned) and how to handle edge cases: MW given as "remaining capacity" rather than "lost", open-ended end dates, several units in one message.
+3. **Label (14 Dec):** you label all 150 by hand, without looking at any model output. At about 2 minutes per item that is about 5 hours.
+4. **Consistency check (15 Dec):** re-label 20 random items blind the next morning and count disagreements per field. Disagreements expose fields whose rules are unclear; fix the rules, not just the labels.
+5. **Freeze:** commit the labels (as a CSV in a tracked folder, texts referenced by id and URL) before the first LLM run, so the gold set cannot be tuned to the model.
+
+Cross-check: for the 90 UMMs, compare the hand label and the LLM extraction with the matching ENTSO-E A80/A77 record (unit, MW, start, end). This gives a second accuracy number that does not depend on your own labels.
+
+Risk: the schedule depends on EEX's terms of use and on enough German UMMs in the window. If fewer than 90 usable UMMs exist, extend the window back to mid-2026 rather than lowering the total.
+
+## Open decisions
+None for the data step. Target resolution: hourly in Phase 1 (decisions.md). Client: entsoe-py, with trimming to the requested window and per-day step-count checks (finding 6).
