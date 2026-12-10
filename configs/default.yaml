@@ -13,9 +13,9 @@ period:
 
 download:
   # One request per calendar year per series; each year is cached as data/raw/entsoe/<series>/<year>.parquet
-  series: [prices, load, wind_solar_forecast, wind_solar_actual]
-  retries: 3
-  backoff_seconds: 20             # ENTSO-E sometimes returns 5xx; wait, then try again
+  series: [prices, load, wind_solar_forecast, generation]  # generation = actuals per fuel, incl. wind and solar
+  retries: 5
+  backoff_seconds: 60             # ENTSO-E returns 599 in bursts; wait 60, 120, 180 s...
 
 paths:
   raw: data/raw
