@@ -1,0 +1,8 @@
+column,unit,feature_before_gate_closure,first_utc,last_utc,missing_hours
+price_eur_mwh,EUR/MWh,False,2022-12-31 23:00:00+00:00,2026-12-12 22:00:00+00:00,0
+load_forecast_mw,MW,True,2022-12-31 23:00:00+00:00,2026-12-12 22:00:00+00:00,2
+wind_onshore_forecast_mw,MW,True,2022-12-31 23:00:00+00:00,2026-12-10 22:00:00+00:00,51
+wind_offshore_forecast_mw,MW,True,2022-12-31 23:00:00+00:00,2026-12-11 22:00:00+00:00,24
+solar_forecast_mw,MW,True,2022-12-31 23:00:00+00:00,2026-12-10 22:00:00+00:00,51
+residual_load_forecast_mw,MW,True,2022-12-31 23:00:00+00:00,2026-12-10 22:00:00+00:00,51
+load_actual_mw,MW,False,2022-12-31 23:00:00+00:00,2026-12-11 11:00:00+00:00,35

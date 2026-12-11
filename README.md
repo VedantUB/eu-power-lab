@@ -28,9 +28,9 @@ See [docs/data_sources.md](docs/data_sources.md).
 Requirements: [uv](https://docs.astral.sh/uv/) and GNU make. uv installs Python 3.11 itself.
 
 ```bash
-cp .env.example .env   # then fill in ENTSOE_TOKEN (free, from the ENTSO-E Transparency Platform)
+cp .env.example .env   # then fill in ENTSOE_TOKEN, ENTSOE_USER, ENTSOE_PASSWORD (ENTSO-E Transparency Platform)
 make setup             # create .venv and install dependencies
-make data              # download ENTSO-E data to data/raw (one parquet per series and year) and run data checks
+make data              # ENTSO-E File Library history + API refresh, data checks, hourly panel in data/processed
 make test              # run the test suite
 make lint              # ruff lint and format check
 ```

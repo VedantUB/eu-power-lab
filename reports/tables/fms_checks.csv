@@ -1,0 +1,24 @@
+series,first_day,last_full_day,days,days_wrong_step_count,days_missing,steps_missing
+prices,2023-01-01,2026-12-10,1440,1,1,96
+load_forecast,2023-01-01,2026-12-11,1441,2,0,8
+load_actual,2023-01-01,2026-12-10,1440,0,0,0
+wind_solar_forecast:Solar,2023-01-01,2026-12-09,1439,3,0,12
+wind_solar_forecast:Wind Offshore,2023-01-01,2026-12-10,1440,0,0,0
+wind_solar_forecast:Wind Onshore,2023-01-01,2026-12-09,1439,3,0,12
+generation:Biomass,2023-01-01,2026-12-10,1440,1,0,1
+generation:Fossil Brown coal/Lignite,2023-01-01,2026-12-10,1440,0,0,0
+generation:Fossil Coal-derived gas,2023-01-01,2026-12-10,1440,1,0,1
+generation:Fossil Gas,2023-01-01,2026-12-10,1440,1,0,1
+generation:Fossil Hard coal,2023-01-01,2026-12-10,1440,0,0,0
+generation:Fossil Oil,2023-01-01,2026-12-10,1440,1,0,1
+generation:Geothermal,2023-01-01,2026-12-10,1440,0,0,0
+generation:Hydro Pumped Storage,2023-01-01,2026-12-10,1440,0,0,0
+generation:Hydro Run-of-river and pondage,2023-01-01,2026-12-10,1440,1,0,1
+generation:Hydro Water Reservoir,2023-01-01,2026-12-10,1440,25,1,308
+generation:Nuclear,2023-01-01,2023-04-14,104,0,0,0
+generation:Other,2023-01-01,2026-12-10,1440,1,0,1
+generation:Other renewable,2023-01-01,2026-12-10,1440,0,0,0
+generation:Solar,2023-01-01,2026-12-10,1440,1,0,1
+generation:Waste,2023-01-01,2026-12-10,1440,18,2,277
+generation:Wind Offshore,2023-01-01,2026-12-10,1440,0,0,0
+generation:Wind Onshore,2023-01-01,2026-12-10,1440,1,0,1

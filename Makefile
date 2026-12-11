@@ -1,13 +1,17 @@
 # Every recipe is a plain `uv run ...` or `echo` command, so it works the same in
 # Windows cmd and in a Unix shell. Run `make <target>` from the repo root.
+# A leading `-` lets make continue if that command fails (the ENTSO-E API is often down).
 
 .PHONY: setup data features backtest battery extract evaluate report test lint
 
 setup:      ## create .venv with Python 3.11 and install all dependencies
 	uv sync
 
-data:       ## download ENTSO-E series to data/raw (one parquet per year) and run data checks
-	uv run python -m eupl.data.download
+data:       ## File Library history + API refresh of the current year, checks, hourly panel
+	uv run python -m eupl.data.fms
+	-uv run python -m eupl.data.download
+	uv run python -m eupl.data.fms_checks
+	uv run python -m eupl.data.panel
 
 features:
 	@echo "features: not implemented yet"

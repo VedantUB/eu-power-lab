@@ -1,2 +1,5 @@
 series,year,complete_year,sources,rows,days,days_wrong_step_count,days_missing,duplicate_timestamps,missing_values
-prices,2026,False,entsoe,33024,345,1,1,0,0
+prices,2026,False,entsoe,33120,346,1,1,0,0
+load,2026,False,entsoe,33216,346,0,0,0,137
+wind_solar_forecast,2026,False,entsoe,33120,346,0,0,0,192
+generation,2026,False,entsoe,33085,346,1,0,0,567
