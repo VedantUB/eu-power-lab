@@ -68,3 +68,15 @@ Template:
 - Alternatives considered: averaging whatever quarter-hours exist (hides gaps); intraday or "current" wind and solar forecasts (published after gate closure, so look-ahead); filling gaps by interpolation (invents data; left to the modelling step).
 - Why: no silent gaps and no look-ahead in the inputs; missing values stay visible for the modelling step to handle explicitly.
 - Revisit when: Phase 2 moves to 15-minute modelling.
+
+## 2026-12-11: Project brief updated to the current plan
+- Decision: project_brief.md now states (1) history from the ENTSO-E File Library, the REST API for daily updates only, Energy-Charts as a price fallback with a `source` column; (2) an hourly Phase 1 target with quarter-hours averaged after 2025-10-01; (3) notebooks 01_data_quality, 02_market_eda, 03_baselines, 04_models, 05_battery, 06_partb_extraction; (4) models in order: naive baselines, LEAR (Lago et al. 2021), LightGBM; (5) the Phase 1 schedule from 12 to 16 Dec 2026.
+- Alternatives considered: the original brief (REST API as the main source, one LightGBM model, no EDA notebook, no dated schedule).
+- Why: the brief must match what the repo does. LEAR is added because it is the published open benchmark for day-ahead price forecasting: a strong, explainable linear model between the naive baselines and LightGBM, so LightGBM's gain is measured against a serious reference. A separate EDA notebook comes before the baselines so modelling choices rest on looked-at data.
+- Revisit when: the schedule slips, or Phase 2 starts.
+
+## 2026-12-11: Fuel prices are a known Phase 1 limitation
+- Decision: Phase 1 models use no fuel prices. TTF gas and EUA carbon prices are the first Phase 2 upgrade, together with a correction for the TSO day-ahead load forecast bias.
+- Alternatives considered: adding TTF and EUA now (needs a reliable free daily source and its own data checks; does not fit the 16 Dec deadline).
+- Why: gas and carbon set the cost of thermal plants, so they drive the price level in thermal hours; leaving them out is a stated limitation, not a hidden one. The load forecast bias (about -1,150 MW around 13:00-14:00 local over 2023-2026, notebook 01) is a measured, correctable input error.
+- Revisit when: Phase 2 (target 4 Jan 2027).
