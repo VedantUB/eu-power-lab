@@ -22,6 +22,7 @@ import pandas as pd
 from eupl.config import Config, load_config
 from eupl.data import energy_charts
 from eupl.data.checks import day_bounds
+from eupl.data.download import _snake
 from eupl.logging_setup import setup_logging
 
 log = logging.getLogger("eupl.data.panel")
@@ -36,6 +37,45 @@ COLUMNS = {
     "solar_forecast_mw": ("MW", True),
     "residual_load_forecast_mw": ("MW", True),
     "load_actual_mw": ("MW", False),  # analysis only (forecast error), known after delivery
+    # Actual generation (File Library 16.1.B&C): analysis only, known after delivery.
+    "wind_onshore_actual_mw": ("MW", False),
+    "wind_offshore_actual_mw": ("MW", False),
+    "solar_actual_mw": ("MW", False),
+    "gen_lignite_mw": ("MW", False),
+    "gen_hard_coal_mw": ("MW", False),
+    "gen_gas_mw": ("MW", False),
+    "gen_nuclear_mw": ("MW", False),
+    "gen_hydro_mw": ("MW", False),
+    "gen_biomass_mw": ("MW", False),
+    "gen_other_mw": ("MW", False),
+}
+
+# Panel fuel group -> ENTSO-E production types. A group is NaN in an hour if any member is
+# missing, so a gap never shows up as lower output.
+FUEL_GROUPS = {
+    "gen_lignite_mw": ["Fossil Brown coal/Lignite"],
+    "gen_hard_coal_mw": ["Fossil Hard coal"],
+    "gen_gas_mw": ["Fossil Gas"],
+    "gen_nuclear_mw": ["Nuclear"],
+    "gen_hydro_mw": [  # pumped storage counted as generation only (its pumping is consumption)
+        "Hydro Run-of-river and pondage",
+        "Hydro Water Reservoir",
+        "Hydro Pumped Storage",
+    ],
+    "gen_biomass_mw": ["Biomass"],
+    "gen_other_mw": [
+        "Fossil Oil",
+        "Fossil Coal-derived gas",
+        "Waste",
+        "Geothermal",
+        "Other",
+        "Other renewable",
+    ],
+}
+ACTUALS = {
+    "wind_onshore_actual_mw": "Wind Onshore",
+    "wind_offshore_actual_mw": "Wind Offshore",
+    "solar_actual_mw": "Solar",
 }
 
 
@@ -114,6 +154,25 @@ def residual_load(df: pd.DataFrame) -> pd.Series:
     return df["load_forecast_mw"] - df[wind_solar].sum(axis=1, min_count=3)
 
 
+def fuel_groups(gen: pd.DataFrame) -> pd.DataFrame:
+    """Sum hourly generation per production type into the panel's fuel groups and actuals.
+
+    ``gen`` has one column per ENTSO-E production type. Nuclear is set to 0 after its last
+    reported value, because Germany's last three reactors shut down on 2023-04-15: from then
+    on zero output is a fact, not missing data. Any other gap stays NaN.
+    """
+    gen = gen.copy()
+    if "Nuclear" in gen and gen["Nuclear"].notna().any():
+        gen.loc[gen.index > gen["Nuclear"].last_valid_index(), "Nuclear"] = 0.0
+    out = pd.DataFrame(index=gen.index)
+    for col, members in FUEL_GROUPS.items():
+        present = gen.reindex(columns=members)
+        out[col] = present.sum(axis=1, min_count=len(members))  # NaN if any member missing
+    for col, ptype in ACTUALS.items():
+        out[col] = gen.get(ptype)
+    return out
+
+
 def add_calendar(panel: pd.DataFrame, tz: str) -> pd.DataFrame:
     """Add local calendar columns; the index stays in UTC."""
     local = panel.index.tz_convert(tz)
@@ -172,10 +231,19 @@ def build(cfg: Config) -> pd.DataFrame:
             fund = fund.combine_first(api)
     hourly_fund = to_hourly(fund, 4)
 
+    # Actual generation per production type: File Library first, API cache for recent days
+    # (its columns are gen_<snake name>_mw), then hourly per type, then fuel groups.
+    gen = fifteen_min(_fms(cfg, "generation"), "ActualGenerationOutput[MW]", by="ProductionType")
+    api_names = {f"gen_{_snake(t)}_mw": t for t in gen.columns}
+    for f in sorted((cfg.path("raw") / "entsoe" / "generation").glob("*.parquet")):
+        api = pd.read_parquet(f).rename(columns=api_names).reindex(columns=gen.columns)
+        gen = gen.combine_first(api)
+    hourly_gen = fuel_groups(to_hourly(gen, 4))
+
     start = day_bounds(cfg["period"]["start"], tz)[0]
     end = prices.index.max().floor("h") + pd.Timedelta(hours=1)
     grid = pd.date_range(start, end, freq="h", inclusive="left", name="timestamp_utc")
-    panel = pd.concat([hourly_price, hourly_fund], axis=1).reindex(grid)
+    panel = pd.concat([hourly_price, hourly_fund, hourly_gen], axis=1).reindex(grid)
     panel["residual_load_forecast_mw"] = residual_load(panel)
     panel["price_source"] = price_source.reindex(grid)
     return add_calendar(panel[[*COLUMNS, "price_source"]], tz)
