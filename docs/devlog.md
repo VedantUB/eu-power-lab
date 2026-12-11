@@ -60,3 +60,10 @@ Template:
 - Known gaps: no SDAC price on ENTSO-E for 2026-11-21 (filled from Energy-Charts; cause not confirmed); TSO day-ahead forecasts miss the first local hour of autumn clock-change days (2023-2025); solar and onshore wind day-ahead forecasts are not yet published for 2026-12-11 and 12-12; API check counts today's still-publishing actuals as a short day.
 - Open questions: none blocking. Generation per type is downloaded but not in the panel.
 - Next step: Vedant's EDA notebook on the panel, then 02_baselines.
+
+## 2026-12-12 (session 6)
+- Done: notebooks/02_market_eda.ipynb (sections 1-9: overview, daily and weekly profiles, TSO forecast errors, price formation, negative prices and extremes, fuel mix, persistence and the 15-minute switch, summary). Panel extended with analysis-only actual wind/solar generation and seven fuel groups (all flagged not-a-feature). EDA helpers in src/eupl/eda.py (day types with German nationwide holidays, seasons, hour-of-week, profiles, binned curves, small PNG output). Section 1 interactive charts in reports/interactive/ (gitignored); 21 static PNGs in reports/figures/02_*.png.
+- Results: residual load forecast vs price correlation 0.74 (0.74-0.88 per year). Merit-order slope 1.9-2.3 EUR/MWh per GW at 20-40 GW every year; level at 30 GW 82-130 EUR/MWh by year. Lag-1-day price correlation 0.74, lag-7 0.59. Negative hours 301/457/576/475 (2023-2026), 76 % at 11:00-16:59. Median daily spread 89 -> 147 EUR/MWh. TSO load forecast MAE 2,005 MW, bias -3.1 to +3.2 GW by month x hour; worst load days include the Fridays after Ascension. Since 1 Oct 2025 a quarter-hour deviates 7.9 EUR/MWh from its hourly mean. Tests: 37 passing.
+- Broke / fixed: season palette (orange/yellow) failed the colour checker -> winter blue, spring aqua, summer yellow, autumn red. Cyclic `twilight` made Jan/Dec near-white -> cyclic scale built from the season colours. Notebook was 3.6 MB -> PNGs reduced to 256-colour palettes and shown from file: 1.3 MB. Several draft numbers were corrected against the notebook output before committing.
+- Open questions: none.
+- Next step: 03_baselines (Vedant writes the metric definitions).
