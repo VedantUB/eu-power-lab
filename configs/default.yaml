@@ -21,6 +21,7 @@ download:
     spacing_minutes: 30           # ...30 min apart (0, 30, 60 min), then use Energy-Charts
     reference_year: 2026          # Energy-Charts must match cached ENTSO-E on this year first
     tolerance_eur_mwh: 0.01
+    fill_days: ["2026-11-21"]     # no SDAC price on ENTSO-E (API or File Library); see data_sources.md
 
 paths:
   raw: data/raw
