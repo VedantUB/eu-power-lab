@@ -22,6 +22,8 @@ notebooks = [
     "ipykernel>=6",     # runs notebooks in this project's environment
     "matplotlib>=3.9",
     "nbconvert>=7",     # executes notebooks from the command line (outputs saved in the file)
+    "plotly>=5.24",     # interactive HTML charts (notebook 02, section 1)
+    "holidays>=0.60",   # German public holidays for day types
 ]
 
 [build-system]
