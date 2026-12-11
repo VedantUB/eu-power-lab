@@ -19,6 +19,33 @@ Feasibility check run on 2026-12-10 with live test requests against each source.
 
 ENTSO-E: every request took 7-21 s, including a full year of prices in one call (6.6 MB). The full 2023-to-now pull is therefore a few hundred requests, so it should be cached to `data/raw/` and never re-downloaded on each run.
 
+## Historical data: ENTSO-E File Library (since 2026-12-11)
+
+The REST API was unstable (HTTP 599 and 400 back-end errors for hours, dropped points and whole days in year-long requests), so history now comes from the **ENTSO-E File Library (FMS)**. The API is kept for daily refreshes of the current year.
+
+| Item | Detail (as used in `src/eupl/data/fms.py`) |
+|---|---|
+| Login | Keycloak token endpoint `https://keycloak.tp.entsoe.eu/realms/tp/protocol/openid-connect/token`, `grant_type=password`, `client_id=tp-fms-public`, Transparency Platform user and password (`.env`: `ENTSOE_USER`, `ENTSOE_PASSWORD`). Token lifetime 900 s. |
+| Listing | `POST https://fms.tp.entsoe.eu/listFolder` with `path=/TP_export/<folder>/`; returns file name, `fileId`, size and `lastUpdatedTimestamp`. |
+| Download | `POST https://fms.tp.entsoe.eu/downloadFileContent` with `fileIdList`, `topLevelFolder=TP_export`, `downloadAsZip=true`; returns a zip of CSVs. Batches capped at 100 files and 60 MB zipped; requests spaced 0.7 s (under 100 per minute). |
+| Files | One tab-separated CSV per dataset and month (`2026_11_EnergyPrices_12.1.D_r3.1.csv`), all European areas, timestamps in UTC (`DateTime(UTC)`). DE-LU rows: `AreaCode = 10Y1001A1001A82H`, `AreaTypeCode = BZN`. |
+| Folders used | `EnergyPrices_12.1.D_r3.1`, `DayAheadTotalLoadForecast_6.1.B_r3`, `ActualTotalLoad_6.1.A_r3`, `GenerationForecastsForWindAndSolar_14.1.D_r3`, `AggregatedGenerationPerType_16.1.B_C_r3` |
+| Cache | `data/raw/entsoe_fms/<series>/YYYY_MM.parquet` (DE-LU rows only, about 36 MB for 2022-12 to 2026-12) plus `manifest.csv`. A month is downloaded again only when its `lastUpdatedTimestamp` changes, so ENTSO-E revisions are picked up. |
+| Size | 245 monthly files (49 per series, from 2022-12), about 560 MB zipped; the full download took 6 minutes. |
+
+Notes: the File Library Guide (transparencyplatform.zendesk.com) refused automated access (HTTP 403), so the endpoints above were established by test requests, not copied from the guide. December 2022 is downloaded too: files are in UTC, so the first local hour of 2023-01-01 (23:00 UTC on 31 December) is in December's file.
+
+### File Library findings
+- **Prices have two day-ahead series per timestamp.** `Sequence` 1 is SDAC: it equals the API prices on all 33,024 shared quarter-hours of 2026 (max abs diff 0.00 EUR/MWh, `reports/tables/fms_vs_api_prices.csv`). Sequence 2 differs by up to 224 EUR/MWh in Nov 2026. Before 2025-10-01 sequence 1 is PT60M and sequence 2 PT15M; from then both are PT15M.
+- **Duplicate publication.** Delivery day 2026-03-01 appears twice in sequence 1 (published 2026-03-03 and again 2026-11-19), with identical prices on all 96 quarter-hours. Identical copies are collapsed to the latest publication; copies with different prices stop the panel build.
+- **Missing first hour of autumn clock-change days in TSO forecasts.** The day-ahead load forecast (2023-10-29, 2024-10-27) and the solar and onshore wind forecasts (2023, 2024, 2025) have 96 instead of 100 quarter-hours: the first local hour (00:00-01:00) is absent or empty. Actual load has all 100, so the gap is in the published forecasts. These panel hours are NaN.
+- **Generation per type** (not in the panel yet): hydro water reservoir (25 short days) and waste (18) have gaps; nuclear ends on 2023-04-14, the day before Germany's last reactors closed. Details in `reports/tables/fms_short_days.csv`.
+
+### Day with no SDAC price on ENTSO-E: 2026-11-21
+Neither the API nor the File Library has an SDAC (sequence 1) price for delivery day 2026-11-21 (local time). The File Library's four sequence-1 rows dated 2026-11-21 23:00-23:45 UTC belong to the next local day. Energy-Charts has all 96 quarter-hours; they differ from ENTSO-E sequence 2 by up to 14.14 EUR/MWh. The panel takes this day from Energy-Charts (`price_source = "energy_charts"`; decision of 2026-12-11), cached in `data/raw/energy_charts/`.
+
+**Cause: not confirmed.** EPEX SPOT's market notices list SDAC incidents on 2026-11-20, the trading day for this delivery day ("Delay in preliminary Market Coupling Results Publication", then a delay of the final results). I found no published notice that declares a decoupling or a fallback auction for delivery day 2026-11-21; one third-party report (a GitHub issue) mentions missing ENTSO-E DE-LU prices around 20-21 November, which is not an official source. To settle it, check EPEX's market messages or the NEMO Committee's SDAC notices for 2026-11-20.
+
 ## Findings that change the design
 
 ### 1. ENTSO-E A44 returns two price series for DE-LU; only sequence 1 is the SDAC price

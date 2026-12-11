@@ -50,3 +50,21 @@ Template:
 - Alternatives considered: keep retrying ENTSO-E only (blocks Phase 1 on an unreliable API); SMARD (weekly files, more requests); using Energy-Charts for everything (it is a secondary aggregator, and ENTSO-E is the official source for the other series).
 - Why: in the feasibility check Energy-Charts matched ENTSO-E sequence 1 exactly (0.00 EUR/MWh) on three days, and on all 33,024 shared quarter-hours of 2026. It returns a full year in one request in 4-16 s. The source column keeps the origin of every row visible to later steps.
 - Revisit when: ENTSO-E becomes reliable again (re-download those years from ENTSO-E), or the 2026 comparison stops matching.
+
+## 2026-12-11: Historical data from the ENTSO-E File Library
+- Decision: download 2023-to-now history from the ENTSO-E File Library (monthly CSV extracts, DE-LU rows kept) instead of the REST API; keep the API for daily refreshes of the current year. `make data` runs: File Library sync, API refresh (allowed to fail), checks, panel.
+- Alternatives considered: keep retrying the REST API (down for hours, drops points and days on long requests); Energy-Charts for everything (secondary source, prices only verified).
+- Why: one file per dataset and month, 245 files in 6 minutes, and the prices equal the API's SDAC prices exactly on 2026. `lastUpdatedTimestamp` lets us re-download revised months.
+- Revisit when: the File Library changes format or folder names (the r3 / r3.1 suffixes are versions).
+
+## 2026-12-11: Fill 2026-11-21 from Energy-Charts
+- Decision: delivery day 2026-11-21 has no SDAC price on ENTSO-E (API or File Library); take its 96 quarter-hours from Energy-Charts, marked `price_source = "energy_charts"`, listed in `configs/default.yaml` (`fill_days`).
+- Alternatives considered: leave the day empty (24 NaN target hours); use ENTSO-E sequence 2 (a different series).
+- Why: Energy-Charts matched ENTSO-E SDAC prices exactly on every other 2026 quarter-hour; an explicit fill list keeps every non-ENTSO-E day visible.
+- Revisit when: ENTSO-E publishes SDAC prices for that day.
+
+## 2026-12-11: Hourly panel rules
+- Decision: one row per UTC hour from 2023-01-01 (local). A value is the mean of its quarter-hours only if all of them exist (4 after the price switch and for all forecasts; 1 for hourly prices before 2025-10-01), else NaN. Wind and solar use the day-ahead forecast only. Residual load = load forecast - wind onshore - wind offshore - solar forecasts, NaN if any term is missing. Actual load is kept for analysis only.
+- Alternatives considered: averaging whatever quarter-hours exist (hides gaps); intraday or "current" wind and solar forecasts (published after gate closure, so look-ahead); filling gaps by interpolation (invents data; left to the modelling step).
+- Why: no silent gaps and no look-ahead in the inputs; missing values stay visible for the modelling step to handle explicitly.
+- Revisit when: Phase 2 moves to 15-minute modelling.
