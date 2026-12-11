@@ -79,3 +79,26 @@ def test_check_cache_reports_a_missing_day_in_a_cached_file(cfg):
     assert out.loc[0, "days_wrong_step_count"] == 1 and out.loc[0, "days_missing"] == 1
     short = pd.read_csv(cfg.root / "reports" / "tables" / "data_checks_short_days.csv")
     assert short["day"].tolist() == ["2024-11-21"] and short["n"].tolist() == [0]
+
+
+def test_fallback_works_with_reference_cached_before_source_column(cfg, monkeypatch):
+    ref_path = cfg.root / "data" / "raw" / "entsoe" / "prices" / "2026.parquet"
+    pd.read_parquet(ref_path).drop(columns="source").to_parquet(ref_path)  # old file format
+    monkeypatch.setattr(dl, "fetch", lambda *a, **k: _entsoe_down())
+    monkeypatch.setattr(
+        dl.energy_charts,
+        "fetch_prices",
+        lambda s, e: _prices(str(s.date()), str(e.date()), 50.0, "energy_charts"),
+    )
+    start, end = pd.Timestamp("2024-01-01", tz=TZ), pd.Timestamp("2024-01-03", tz=TZ)
+    assert (dl.prices_with_fallback(cfg, None, start, end)["source"] == "energy_charts").all()
+
+
+def test_redact_adds_server_reason_and_still_hides_token():
+    class Resp:
+        text = "<Reason><code>999</code><text>No matching data found</text></Reason>"
+
+    err = RuntimeError("400 Bad Request for url: https://x/api?securityToken=abc-123&a=1")
+    err.response = Resp()
+    out = dl.redact(err)
+    assert "abc-123" not in out and "No matching data found" in out

@@ -1,4 +1,4 @@
-"""Download ENTSO-E series for DE-LU, one request per series and calendar year, cached as parquet.
+"""Daily updates from the ENTSO-E API: one request per series and year, cached as parquet.
 
 Run with ``make data`` (all series, all years) or, for a quick trial without caching,
 ``uv run python -m eupl.data.download --trial 2025-10 --series prices``.
@@ -26,8 +26,17 @@ log = logging.getLogger("eupl.data.download")
 
 
 def redact(exc: BaseException) -> str:
-    """Return the error text with the API token hidden (error messages contain the full URL)."""
-    return re.sub(r"securityToken=[^&\s]+", "securityToken=***", str(exc))
+    """Return the error text with the API token hidden (error messages contain the full URL).
+
+    For HTTP errors, ENTSO-E's own explanation (the <text> of its error document) is added,
+    because the status code alone ("400 Bad Request") does not say what was wrong.
+    """
+    text = str(exc)
+    body = getattr(getattr(exc, "response", None), "text", "") or ""
+    reason = re.findall(r"<text>(.*?)</text>", body, re.S)
+    if reason or body:
+        text += " | server says: " + (reason[0] if reason else body[:200]).strip()
+    return re.sub(r"securityToken=[^&\s]+", "securityToken=***", text)
 
 
 def _snake(name: str) -> str:
@@ -189,7 +198,9 @@ def verify_fallback(cfg: Config) -> None:
     if not path.exists():
         raise RuntimeError(f"cannot verify Energy-Charts: no cached ENTSO-E prices for {year}")
     ref = pd.read_parquet(path)
-    ref = ref[ref.get("source", "entsoe") == "entsoe"]["price_eur_mwh"]
+    if "source" in ref:  # files cached before the source column existed are all ENTSO-E
+        ref = ref[ref["source"] == "entsoe"]
+    ref = ref["price_eur_mwh"]
     tz = cfg["market"]["timezone"]
     start, _ = day_bounds(ref.index.min(), tz)
     _, end = day_bounds(ref.index.max(), tz)
@@ -302,8 +313,9 @@ def main(argv: list[str] | None = None) -> int:
             ]
         )
     else:
-        first = pd.Timestamp(cfg["period"]["start"]).year
-        years = args.years or list(range(first, pd.Timestamp.now(tz=tz).year + 1))
+        # History comes from the File Library (eupl.data.fms); the API only refreshes the
+        # current year for daily updates, unless --years asks for more.
+        years = args.years or [pd.Timestamp.now(tz=tz).year]
         try:
             client = EntsoePandasClient(api_key=get_secret("ENTSOE_TOKEN"))
             download(cfg, client, args.series, years)
