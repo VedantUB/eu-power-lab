@@ -74,3 +74,10 @@ Template:
 - Broke / fixed: nothing broke. The no-look-ahead test was checked by a deliberate mutation (availability without blanking): it failed on all three test days, then passed again with the real code.
 - Open questions: actuals' publication lag is not modelled (they are not features yet).
 - Next step: 04_models: LEAR, then LightGBM, in the same harness (beat rMAE 0.76).
+
+## 2026-12-13 (session 8)
+- Done: features (src/eupl/forecast/features.py: 52 inputs known at gate closure, incl. holiday and bridge-day flags), LEAR (lear.py: 24 hourly Lasso models, median/MAD + asinh, LassoLarsIC), LightGBM (gbm.py: one global model, L1 objective, tuned on Oct-Dec 2024 and frozen, TreeSHAP per forecast), evaluation (evaluate.py: price regimes, daily Diebold-Mariano tests), run_models.py in `make backtest`, notebook 04_models. Forecasts of all five models saved to data/processed/forecasts/.
+- Results (2025-01-01 to 2026-12-10, 709 days, 17,016 hours): MAE / rMAE: naive D-1 30.64 / 0.77, naive D-7 39.91 / 1.00, LEAR 16.92 / 0.42, LightGBM 15.35 / 0.38, LEAR+LightGBM average 14.96 / 0.37. DM: both models beat both naive forecasts (p < 0.0001), LightGBM beats LEAR (p < 0.0001), the average beats LightGBM (p = 0.0075). Top 5 % price hours remain hardest (MAE 63-69). LightGBM SHAP: residual-load forecast 29.5 EUR/MWh mean |SHAP|, next the 23:00 price of D-1 (7.9). Backtest run time 31.5 min. Tests: 62 passing.
+- Broke / fixed: LEAR scaler was fitted on all columns but applied to numeric ones (pandas alignment error) -> fit on numeric columns only. Tuning first hit the 3,000-tree cap -> cap raised to 6,000 so early stopping decides (it stopped at 2,987). Feature build sped up 10x (vectorised lags; prediction uses only D-8 to D). A test meant to check that LEAR finds a simple rule was built wrongly (it did not create the rule) -> rebuilt day by day and tightened to "each hour's largest weight is its own D-1 hour".
+- Open questions: none blocking. Fuel prices stay a stated limitation.
+- Next step: 05_battery: battery schedule from the forecasts vs perfect foresight.

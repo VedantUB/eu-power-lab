@@ -98,3 +98,27 @@ Template:
 - Alternatives considered: MAPE (undefined at 0, explodes near 0, meaningless sign with negative prices); dropping sMAPE entirely (it is still common in the literature, so it is kept with its caveat).
 - Why: MAE is in EUR/MWh, robust and directly comparable; rMAE makes results comparable across periods with different price levels.
 - Revisit when: never for the definitions; the |actual| threshold of 10 EUR/MWh may be revisited if a reviewer asks for a different one.
+
+## 2026-12-13: Model features
+- Decision: 52 inputs per hour, all known at gate closure: the 24 prices of D-1; the same hour on D-2, D-3, D-7; the five day-ahead forecasts for the hour (load, wind onshore, wind offshore, solar, residual load) and each one's daily min, max and mean over D; local hour, weekday, month, holiday flag (nationwide) and bridge-day flag (a Friday after a holiday or a Monday before one). No actuals and no price of D.
+- Alternatives considered: the full epftoolbox set (24-hour vectors of D-2, D-3, D-7 prices and of exogenous forecasts for D, D-1, D-7; about 240 inputs), more calendar features (school holidays, state holidays).
+- Why: covers the drivers found in the EDA (residual load, recent prices, weekly pattern, holidays and bridge days) with a compact set that both models use; a test proves the features for D are identical when built from the masked frame.
+- Revisit when: adding fuel prices (Phase 2) or Part B outage MW.
+
+## 2026-12-13: LEAR set-up
+- Decision: 24 Lasso models (one per local hour), robust scaling (median, 1.4826 x MAD) then asinh on every non-binary input and on the target, weekday and month as one-hot dummies, penalty chosen per model and per refit by LassoLarsIC (AIC) on the training window, then a Lasso refit with that penalty. Expanding window and weekly refits, as for every model. Rows with a missing input are dropped from training; a missing input at prediction time is filled with the training median.
+- Alternatives considered: time-ordered cross-validation for the penalty (slower, 24 x 102 fits); epftoolbox's fixed calibration windows (56 weeks to 4 years) instead of an expanding window.
+- Why: AIC needs no validation split, so the penalty never sees test data; one harness for all models keeps the comparison fair.
+- Revisit when: comparing calibration windows (the 2026 regime may favour shorter ones).
+
+## 2026-12-13: LightGBM set-up and tuning
+- Decision: one global model, L1 objective (matches MAE, robust to spikes), min_data_in_leaf 50, feature and bagging fraction 0.8. Tuned on a time-ordered block: train on days before 2024-10-01, validate on 2024-10-01 to 2024-12-31, grid num_leaves {15, 31, 63} x learning_rate {0.03, 0.1}, early stopping (100 rounds, cap 6,000). Frozen before the test period: num_leaves 31, learning_rate 0.03, 2,987 trees (validation MAE 16.89).
+- Alternatives considered: L2 objective (chases spikes); shuffled k-fold CV (trains on the future); re-tuning during the test period (would use test information).
+- Why: tuning on data before 2025 only keeps the test period clean.
+- Revisit when: Phase 2 (re-tune with fuel prices; consider a rolling validation block).
+
+## 2026-12-13: Model comparison set-up
+- Decision: all five forecasts (naive D-1, naive D-7, LEAR, LightGBM, simple average of LEAR and LightGBM) are evaluated on the same 709 days, 2025-01-01 to 2026-12-10, the last day with a price and a residual-load forecast in every hour. (Notebook 03 used 711 days up to 2026-12-12; the naive numbers differ slightly for that reason.) Price regimes for evaluation: negative actual price, top 5 % of actual prices in the test period, other. Significance: one-sided Diebold-Mariano tests on daily mean absolute errors.
+- Alternatives considered: hourly DM tests (24 tests, strongly correlated hours); weighting the average by past accuracy (adds estimation and overfitting risk).
+- Why: same hours for every model; daily DM avoids treating correlated hours as independent.
+- Revisit when: the test period is extended.
