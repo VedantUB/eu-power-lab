@@ -16,8 +16,8 @@ data:       ## File Library history + API refresh of the current year, checks, h
 features:
 	@echo "features: not implemented yet"
 
-backtest:
-	@echo "backtest: not implemented yet"
+backtest:   ## walk-forward backtest of the naive baselines -> reports/tables, reports/figures
+	uv run python -m eupl.forecast.run_baselines
 
 battery:
 	@echo "battery: not implemented yet"
