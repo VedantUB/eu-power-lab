@@ -16,8 +16,9 @@ data:       ## File Library history + API refresh of the current year, checks, h
 features:
 	@echo "features: not implemented yet"
 
-backtest:   ## walk-forward backtest of the naive baselines -> reports/tables, reports/figures
+backtest:   ## walk-forward backtests: baselines, then LEAR + LightGBM -> reports/, data/processed/forecasts/
 	uv run python -m eupl.forecast.run_baselines
+	uv run python -m eupl.forecast.run_models
 
 battery:
 	@echo "battery: not implemented yet"
