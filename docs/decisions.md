@@ -80,3 +80,21 @@ Template:
 - Alternatives considered: adding TTF and EUA now (needs a reliable free daily source and its own data checks; does not fit the 16 Dec deadline).
 - Why: gas and carbon set the cost of thermal plants, so they drive the price level in thermal hours; leaving them out is a stated limitation, not a hidden one. The load forecast bias (about -1,150 MW around 13:00-14:00 local over 2023-2026, notebook 01) is a measured, correctable input error.
 - Revisit when: Phase 2 (target 4 Jan 2027).
+
+## 2026-12-12: Information set at gate closure (no look-ahead rule in code)
+- Decision: for delivery day D, a model sees the panel only through `available(panel, D)`: prices up to the end of D-1 (the D-1 auction cleared and was published around 12:45 on D-2), TSO day-ahead forecasts up to the end of D (published before gate closure), and actual measurements up to 12:00 local on D-1. Every numeric column must have a rule, or `available()` raises. A test scrambles all later values and requires identical forecasts; a deliberate mutation (no blanking) makes it fail.
+- Alternatives considered: building lagged features by hand per model (easy to get wrong silently); a single timestamp cut-off at 12:00 D-1 for all columns (would wrongly hide D-1 evening prices, which are known, and wrongly hide D's forecasts).
+- Why: one place enforces availability, so new models cannot leak by accident.
+- Revisit when: actuals are used as features. Their real publication lag (about an hour) is not modelled yet, so "up to 12:00 on D-1" is slightly optimistic for them.
+
+## 2026-12-12: Walk-forward set-up and baselines
+- Decision: test period from 2025-01-01 to the latest delivery day; models are refitted every 7 days on an expanding window (all history known at gate closure for the block's first day). Baselines: same local hour on D-1 and on D-7. On a 23-hour source day the missing hour 2 takes hour 1's price; on a 25-hour source day the two hour-2 prices are averaged.
+- Alternatives considered: a rolling (fixed-length) window (discards 2023 data the models may need for rare regimes); daily refits (7x the cost for little gain with slow-changing models); matching by UTC hour instead of local hour (shifts the daily pattern by an hour across clock changes).
+- Why: expanding windows use all available history; weekly refits balance cost and freshness; local-hour matching keeps the daily pattern aligned.
+- Revisit when: the 2026 regime shift makes recent data more relevant (then compare with a rolling window or recency weights).
+
+## 2026-12-12: Metrics and sMAPE handling
+- Decision: report MAE (primary), RMSE, sMAPE and rMAE, overall and by year, season, day type and hour. sMAPE uses absolute values in the denominator (so negative prices do not flip its sign; it stays within 0-200 %) and counts hours where actual and forecast are both 0 as 0; because hours near zero still inflate it, sMAPE is reported twice: on all hours and on hours with |actual| >= 10 EUR/MWh. rMAE is MAE divided by the MAE of the D-7 naive forecast on the same hours (as in Lago et al. 2021).
+- Alternatives considered: MAPE (undefined at 0, explodes near 0, meaningless sign with negative prices); dropping sMAPE entirely (it is still common in the literature, so it is kept with its caveat).
+- Why: MAE is in EUR/MWh, robust and directly comparable; rMAE makes results comparable across periods with different price levels.
+- Revisit when: never for the definitions; the |actual| threshold of 10 EUR/MWh may be revisited if a reviewer asks for a different one.

@@ -67,3 +67,10 @@ Template:
 - Broke / fixed: season palette (orange/yellow) failed the colour checker -> winter blue, spring aqua, summer yellow, autumn red. Cyclic `twilight` made Jan/Dec near-white -> cyclic scale built from the season colours. Notebook was 3.6 MB -> PNGs reduced to 256-colour palettes and shown from file: 1.3 MB. Several draft numbers were corrected against the notebook output before committing.
 - Open questions: none.
 - Next step: 03_baselines (Vedant writes the metric definitions).
+
+## 2026-12-12 (session 7)
+- Done: walk-forward harness in src/eupl/forecast/ (availability.py: information set at gate closure; walkforward.py: expanding window, weekly refits; baselines.py: same local hour D-1 and D-7; metrics.py: MAE, RMSE, sMAPE, rMAE, grouped summary; run_baselines.py behind `make backtest`). Notebook 03_baselines. "My take" cells removed from notebook 02.
+- Results (test period 2025-01-01 to 2026-12-12, 711 days, 17,064 hours, 102 refits): naive D-1 MAE 30.62, RMSE 50.29, sMAPE 46.3 % (34.4 % on |price| >= 10), rMAE 0.76; naive D-7 MAE 40.36, RMSE 64.77, rMAE 1.00. D-1 beats D-7 in every year, season and day type; D-1 MAE by hour from 18.0 (23:00) to 41.3 (08:00). Correlation of D-1 forecast with actual 0.77 (EDA lag-1 over 2023-2026: 0.74). Tests: 53 passing.
+- Broke / fixed: nothing broke. The no-look-ahead test was checked by a deliberate mutation (availability without blanking): it failed on all three test days, then passed again with the real code.
+- Open questions: actuals' publication lag is not modelled (they are not features yet).
+- Next step: 04_models: LEAR, then LightGBM, in the same harness (beat rMAE 0.76).
