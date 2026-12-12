@@ -11,6 +11,8 @@ dependencies = [
     "python-dotenv>=1.0",   # reads secrets from .env
     "pyyaml>=6.0",          # reads configs/*.yaml
     "requests>=2.32",
+    "scikit-learn>=1.5",    # Lasso / LassoLarsIC for LEAR
+    "lightgbm>=4.5",        # gradient-boosted trees
 ]
 
 [dependency-groups]
