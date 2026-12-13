@@ -130,3 +130,15 @@ Template:
 - Alternatives considered: drop wind and solar inputs (costs 0.13-0.19 rMAE for a problem worth about 0.01); build an own 12:00 forecast from weather data (out of Phase 1 scope); shift the inputs to D-1's forecast (loses the right information).
 - Why: the extra information in the 18:00 snapshot is weather only, not prices, and its measured effect is small compared with the value of the inputs.
 - Revisit when: a source with versioned forecasts (publication timestamps per value) is available, or before quoting results to a trading desk as live-achievable.
+
+## 2026-12-13: Battery backtest set-up
+- Decision: 1 MW / 2 MWh, round-trip efficiency 90 % split evenly (sqrt(0.9) per direction), at most 2 MWh charged into storage per delivery day (one cycle), empty at the start and end of each day, hourly steps (23/25 on clock-change days). Each day's schedule is the profit-maximising solution of a small mixed-integer linear program (scipy milp / HiGHS) on the strategy's forecast prices, then valued at actual prices. A binary per hour forbids charging and discharging in the same hour. Capture rate = total realised profit / total perfect-foresight profit on the same days. Degradation cost sensitivity: 5 and 10 EUR per MWh discharged (applied in both planning and valuation).
+- Alternatives considered: a plain LP without binaries (at negative prices it charges and discharges at once to burn energy through losses, which a battery cannot do); a heuristic (charge in the cheapest hours, discharge in the dearest; ignores efficiency and the cycle limit); mean of daily capture ratios (explodes on calm days).
+- Why: the LP is exact for this set-up and fast; the binary keeps schedules physically possible.
+- Revisit when: Phase 2 (15-minute schedules, two cycles per day, intraday re-optimisation).
+
+## 2026-12-13: Bad-day diagnosis by traded volume first
+- Decision: a bad day is "wrong spread" if the discharged volume differs from perfect foresight by more than 10 %, otherwise "wrong hours" with the mismatched hours listed.
+- Alternatives considered: hour-overlap threshold only (first version: labelled 60-80 % overlap as "wrong spread", but on the worst days the volume was identical and the loss came from one-hour timing shifts).
+- Why: with one cycle per day, a spread error only costs money when it changes the traded volume.
+- Revisit when: allowing more than one cycle per day.

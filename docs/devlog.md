@@ -88,3 +88,10 @@ Template:
 - Broke / fixed: the audit run was killed twice (session restart, then a laptop restart after it lagged): LightGBM used all 8 cores. Now it runs as a detached, below-normal-priority process with 4 threads and saves each variant as soon as it finishes, so a rerun resumes.
 - Open questions: the load forecast's post-gate-closure updates are not measured (no earlier versions available).
 - Next step: 05_battery.
+
+## 2026-12-13 (session 9)
+- Done: battery backtest (src/eupl/battery/: optimizer.py with a daily mixed-integer LP via scipy milp; backtest.py with plan-on-forecast / value-at-actual, capture rate and a bad-day diagnosis; run_battery.py behind `make battery`), notebook 05_battery. LightGBM now uses 6 threads by default.
+- Results (709 days, 2025-01-01 to 2026-12-10, 1 MW / 2 MWh, 90 % round trip, one cycle per day): capture rate LEAR+LightGBM average 0.976 (85,119 EUR/MW/year), LightGBM 0.972, LEAR 0.968, naive D-1 0.881 (76,847); perfect foresight 87,232 EUR/MW/year. Winter is hardest (models 0.92-0.94, naive 0.65). Days losing money: naive 15, LEAR 2, average 1, LightGBM 0. With 10 EUR/MWh degradation cost the average still captures 0.974. 15-minute perfect foresight earns 5.7 % more than hourly since 2025-10-01 (436 days). Tests: 73 passing.
+- Broke / fixed: a test expectation applied the 90 % loss to stored energy (counted the charging loss twice); corrected to 4 x eta. The first bad-day diagnosis (hour overlap only) labelled the worst days "wrong spread"; checking two of them showed identical volumes and one-hour timing shifts, so the rule now compares traded volume first and lists the mismatched hours. The full battery run takes about 14 minutes (about 10,000 daily MILPs).
+- Open questions: none.
+- Next step: Part B data (texts and gold-set labelling).
