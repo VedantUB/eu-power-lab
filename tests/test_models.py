@@ -98,3 +98,28 @@ def test_regime_labels():
     )
     r = regime(a)
     assert r.iloc[0] == "negative" and r.iloc[-1] == "top 5%" and (r.iloc[1:-1] == "other").all()
+
+
+def test_perturbation_only_at_prediction_and_never_from_nearby_days():
+    from eupl.forecast.audit import PerturbedForecasts
+
+    p = make_panel(start="2025-01-01", end="2025-04-20")
+    idx = p.index
+    local = idx.tz_convert(TZ)
+    rev = pd.DataFrame({"wind_onshore_forecast_mw": 1000.0, "wind_offshore_forecast_mw": 0.0,
+                        "solar_forecast_mw": 0.0, "local_date": local.tz_localize(None).normalize(),
+                        "local_hour": local.hour}, index=idx)  # fmt: skip
+    day = pd.Timestamp("2025-04-12")
+    near = (rev["local_date"] - day).abs() <= pd.Timedelta(days=7)
+    rev.loc[near, "wind_onshore_forecast_mw"] = 99999.0  # would be visible if a near day were used
+
+    class Spy(UsesEverything):
+        def predict(self, info, d):
+            self.seen = info.loc[info["local_date"] == d, "wind_onshore_forecast_mw"].copy()
+            return super().predict(info, d)
+
+    spy = Spy()
+    walk_forward(p, [PerturbedForecasts(spy, rev, seed=0)], day, day, TZ)
+    clean = p.loc[spy.seen.index, "wind_onshore_forecast_mw"]
+    assert np.allclose(spy.seen - clean, 1000.0)  # shifted by a far day's revision, not 99999
+    assert not np.allclose(p["wind_onshore_forecast_mw"], 0)  # the panel itself is unchanged

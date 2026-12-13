@@ -42,9 +42,9 @@ class AsinhScaler:
         return np.sinh(z) * self.mad[col] + self.median[col]
 
 
-def design(feat: pd.DataFrame) -> pd.DataFrame:
+def design(feat: pd.DataFrame, names: list[str] | None = None) -> pd.DataFrame:
     """LEAR inputs: numeric features, plus one-hot weekday and month (Lasso needs dummies)."""
-    num = [c for c in feature_names() if c not in ("hour", *DUMMIES, *BINARY)]
+    num = [c for c in (names or feature_names()) if c not in ("hour", *DUMMIES, *BINARY)]
     x = feat[num + BINARY].astype(float).copy()
     for col, values in DUMMIES.items():
         for v in values:
@@ -60,16 +60,16 @@ class LEAR:
     refits and hours, how often each feature received a non-zero weight.
     """
 
-    name = "LEAR"
-
-    def __init__(self):
+    def __init__(self, features: list[str] | None = None, name: str = "LEAR"):
+        self.features = features or feature_names()
+        self.name = name
         self.nonzero: Counter = Counter()
         self.n_fits = 0
 
     def fit(self, history: pd.DataFrame) -> LEAR:
         """Fit one Lasso per local hour on the rows of ``history`` with complete inputs."""
         feat = build_features(history).dropna(subset=["price_eur_mwh"])
-        x_all = design(feat)
+        x_all = design(feat, self.features)
         self.models, self.fill = {}, {}
         for h in range(24):
             rows = feat["hour"] == h
@@ -95,7 +95,7 @@ class LEAR:
     def predict(self, info: pd.DataFrame, day: pd.Timestamp) -> pd.Series:
         """Forecast each hour of ``day`` with that hour's model (missing inputs -> train median)."""
         feat = for_day(info, day)
-        x_all = design(feat)
+        x_all = design(feat, self.features)
         out = pd.Series(np.nan, index=feat.index, name=self.name)
         for h in feat["hour"].unique():
             model, xs, ys, num, cols = self.models[h]

@@ -67,9 +67,9 @@ class LightGBMForecaster:
     actually made, by the model that made them.
     """
 
-    name = "LightGBM"
-
-    def __init__(self, params: dict):
+    def __init__(self, params: dict, features: list[str] | None = None, name: str = "LightGBM"):
+        self.features = features or feature_names()
+        self.name = name
         self.params = {k: v for k, v in params.items() if k != "n_trees"}
         self.n_trees = params["n_trees"]
         self.shap: list[pd.DataFrame] = []
@@ -78,14 +78,14 @@ class LightGBMForecaster:
     def fit(self, history: pd.DataFrame) -> LightGBMForecaster:
         """Train on all rows of ``history`` with a known price, using the frozen parameters."""
         f = build_features(history).dropna(subset=["price_eur_mwh"])
-        self.booster = lgb.train(self.params, lgb.Dataset(f[feature_names()], f["price_eur_mwh"]),
+        self.booster = lgb.train(self.params, lgb.Dataset(f[self.features], f["price_eur_mwh"]),
                                  num_boost_round=self.n_trees)  # fmt: skip
         return self
 
     def predict(self, info: pd.DataFrame, day: pd.Timestamp) -> pd.Series:
         """Forecast the hours of ``day`` and store their SHAP values."""
-        x = for_day(info, day)[feature_names()]
+        x = for_day(info, day)[self.features]
         contrib = self.booster.predict(x, pred_contrib=True)  # last column = expected value
-        self.shap.append(pd.DataFrame(contrib[:, :-1], index=x.index, columns=feature_names()))
+        self.shap.append(pd.DataFrame(contrib[:, :-1], index=x.index, columns=self.features))
         self.inputs.append(x)
         return pd.Series(np.asarray(contrib.sum(axis=1)), index=x.index, name=self.name)
