@@ -20,8 +20,8 @@ backtest:   ## walk-forward backtests: baselines, then LEAR + LightGBM -> report
 	uv run python -m eupl.forecast.run_baselines
 	uv run python -m eupl.forecast.run_models
 
-battery:
-	@echo "battery: not implemented yet"
+battery:    ## battery backtest on the saved forecasts -> reports/tables/battery_*.csv, figures
+	uv run python -m eupl.battery.run_battery
 
 extract:
 	@echo "extract: not implemented yet"

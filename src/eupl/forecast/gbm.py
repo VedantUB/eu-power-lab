@@ -23,6 +23,7 @@ BASE_PARAMS = {
     "bagging_fraction": 0.8,
     "bagging_freq": 1,
     "seed": 42,
+    "num_threads": 6,  # 6 of 8 cores: all 8 made the laptop unusable during long runs
     "verbose": -1,
 }
 

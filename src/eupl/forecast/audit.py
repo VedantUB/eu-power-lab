@@ -133,9 +133,9 @@ def main() -> int:
     panel = pd.read_parquet(cfg.path("processed") / "panel_hourly.parquet")
     test_end = last_complete_day(panel)
     params = json.loads((tables / "models_lightgbm_params.json").read_text())
-    # Half the cores: the full-speed run made the laptop unusable. Results are unaffected
+    # 6 cores: all 8 made the laptop unusable; 6 is the agreed limit. Results are unaffected
     # (same trees); only the run time changes.
-    params["num_threads"] = max(1, (os.cpu_count() or 2) // 2)
+    params["num_threads"] = min(6, os.cpu_count() or 1)
     no_ws = [f for f in feature_names() if f not in WIND_SOLAR_FEATURES]
     models = [
         LEAR(features=no_ws, name="LEAR_no_wind_solar"),
