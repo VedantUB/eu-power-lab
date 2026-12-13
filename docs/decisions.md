@@ -122,3 +122,11 @@ Template:
 - Alternatives considered: hourly DM tests (24 tests, strongly correlated hours); weighting the average by past accuracy (adds estimation and overfitting risk).
 - Why: same hours for every model; daily DM avoids treating correlated hours as independent.
 - Revisit when: the test period is extended.
+
+## 2026-12-13: Information-set audit of the forecast inputs
+- Finding: ENTSO-E's day-ahead wind and solar forecast (14.1.D) is a snapshot fixed at 18:00 on D-1, six hours after gate closure; the File Library's `UpdateTime` is a last-write time (rows re-saved in bulk) and cannot show the original publication time; the load forecast (6.1.B, due by 10:00) was last written about 15:35 on D-1 on 94 % of recent days. Sources in docs/data_sources.md.
+- Test: (a) LEAR and LightGBM without any wind or solar input: rMAE 0.554 and 0.577 (vs 0.424 and 0.385 with them; naive D-1 0.768); (b) full models with each test day's wind and solar inputs shifted at prediction time by the hourly (intraday 08:00 D - day-ahead 18:00 D-1) revision of a day at least a week away in the same month: rMAE 0.427 and 0.394, i.e. MAE +0.8 % and +2.4%.
+- Decision: keep the features, with a caveat. Reported errors may be slightly optimistic, by up to about 2-3 % in MAE on this evidence; the load forecast's possible post-gate updates are not measured.
+- Alternatives considered: drop wind and solar inputs (costs 0.13-0.19 rMAE for a problem worth about 0.01); build an own 12:00 forecast from weather data (out of Phase 1 scope); shift the inputs to D-1's forecast (loses the right information).
+- Why: the extra information in the 18:00 snapshot is weather only, not prices, and its measured effect is small compared with the value of the inputs.
+- Revisit when: a source with versioned forecasts (publication timestamps per value) is available, or before quoting results to a trading desk as live-achievable.

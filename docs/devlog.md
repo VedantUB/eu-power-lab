@@ -81,3 +81,10 @@ Template:
 - Broke / fixed: LEAR scaler was fitted on all columns but applied to numeric ones (pandas alignment error) -> fit on numeric columns only. Tuning first hit the 3,000-tree cap -> cap raised to 6,000 so early stopping decides (it stopped at 2,987). Feature build sped up 10x (vectorised lags; prediction uses only D-8 to D). A test meant to check that LEAR finds a simple rule was built wrongly (it did not create the rule) -> rebuilt day by day and tightened to "each hour's largest weight is its own D-1 hour".
 - Open questions: none blocking. Fuel prices stay a stated limitation.
 - Next step: 05_battery: battery schedule from the forecasts vs perfect foresight.
+
+## 2026-12-13 (session 8b)
+- Done: information-set audit of the forecast inputs (src/eupl/forecast/audit.py): File Library update times, wind/solar revision size, and two sensitivity backtests; publication times documented in docs/data_sources.md with sources; notebook 04 got an "Information-set audit" section; LEAR and LightGBM now accept a feature list.
+- Results: 14.1.D wind and solar day-ahead forecasts are fixed at 18:00 on D-1 (after gate closure); the File Library's UpdateTime is a last-write time and cannot show publication. Typical revision 18:00 D-1 -> 08:00 D: 769 MW onshore, 290 offshore, 257 solar (mean absolute). rMAE without wind/solar inputs: LEAR 0.554, LightGBM 0.577; with perturbed wind/solar: 0.427, 0.394 (vs 0.424, 0.385). Decision: keep the features with a caveat. Tests: 63 passing.
+- Broke / fixed: the audit run was killed twice (session restart, then a laptop restart after it lagged): LightGBM used all 8 cores. Now it runs as a detached, below-normal-priority process with 4 threads and saves each variant as soon as it finishes, so a rerun resumes.
+- Open questions: the load forecast's post-gate-closure updates are not measured (no earlier versions available).
+- Next step: 05_battery.

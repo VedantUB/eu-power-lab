@@ -46,6 +46,22 @@ Neither the API nor the File Library has an SDAC (sequence 1) price for delivery
 
 **Cause: not confirmed.** EPEX SPOT's market notices list SDAC incidents on 2026-11-20, the trading day for this delivery day ("Delay in preliminary Market Coupling Results Publication", then a delay of the final results). I found no published notice that declares a decoupling or a fallback auction for delivery day 2026-11-21; one third-party report (a GitHub issue) mentions missing ENTSO-E DE-LU prices around 20-21 November, which is not an official source. To settle it, check EPEX's market messages or the NEMO Committee's SDAC notices for 2026-11-20.
 
+## Publication times of the forecast inputs (audit, 2026-12-13)
+
+**Wind and solar day-ahead forecasts (14.1.D) are fixed at 18:00 on D-1, six hours after day-ahead gate closure (12:00).**
+- ENTSO-E's Detailed Data Descriptions define the 14.1.D day-ahead value as the "day ahead forecast at 18.00" of D-1, a fixed snapshot; an intraday update follows at 08:00 on D ([DDD v3r4](https://eepublicdownloads.entsoe.eu/clean-documents/Transparency/MoP_Ref2_DDD_v3r4.pdf); [ENTSO-E help page 14.1.D](https://transparencyplatform.zendesk.com/hc/en-us/articles/16648445340180-Generation-Forecasts-for-Wind-and-Solar-14-1-D)). Regulation 543/2013, Art. 14(1)(d) requires the forecast for the following day without stating the hour; the 18:00 deadline comes from ENTSO-E's implementation.
+- TenneT: the forecast "is based on several wind energy feed-in forecasts estimated at 8 a.m. for the following day" and is "published daily at 6 p.m." ([TenneT transparency page](https://netztransparenz.tennet.eu/electricity-market/transparency-pages/transparency-germany/network-figures/actual-and-forecast-wind-energy-feed-in)). SMARD states the TSOs publish next-day forecasts with the day-ahead data by 18:00 ([SMARD wiki](https://www.smard.de/page/en/wiki-article/5884/206318/forecast-data)). EEX Transparency publishes by 16:00 UTC ([EEX](https://www.eex-transparency.com/power/de/renewables)).
+- I found no published estimation time for the forecasts of 50Hertz, Amprion and TransnetBW.
+
+**Load forecast (6.1.B):** Regulation 543/2013, Art. 6(1)(b) requires publication no later than two hours before day-ahead gate closure (10:00), with updates on significant changes.
+
+**What the File Library records:** each row has `UpdateTime(UTC)`, the time the row was last written, not when the value was first published.
+- Load forecast: on 94 % of delivery days in Oct-Dec 2026 the row was last written after gate closure, typically 3.6 hours after it (about 15:35 local on D-1); over 2023-2026 almost every row was re-written later, often months after delivery (bulk re-saves). So the stored value may be a post-gate-closure update.
+- Wind and solar: the same row also holds the intraday (08:00 D) and "current" forecasts, so its update time (always after gate closure, typically 30-36 hours after it) says nothing about when the day-ahead column was written.
+- Details: `reports/tables/audit_update_times.csv` (`src/eupl/forecast/audit.py`).
+
+**Consequence:** the stored wind and solar day-ahead values are not exactly what a trader had at 12:00 on D-1. They contain no price information, but they include up to six more hours of weather information. Notebook 04 ("Information-set audit") measures how much this matters.
+
 ## Findings that change the design
 
 ### 1. ENTSO-E A44 returns two price series for DE-LU; only sequence 1 is the SDAC price
