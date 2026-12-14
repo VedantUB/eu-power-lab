@@ -1,0 +1,62 @@
+{
+  "_note": "SYNTHETIC EXAMPLES. Invented for illustration; no real unit, company or event. Field names follow the collected EEX UMM records (data/raw/text/eex_umm/, not published). Real EEX texts are not redistributed: EEX's terms allow only a personal, non-commercial copy.",
+  "messages": [
+    {
+      "synthetic": true,
+      "message_id": "SYNTH000001_0#0000_002",
+      "event_id": "SYNTH000001_0#0000",
+      "version": 2,
+      "unit": "Musterenergie GmbH - Kraftwerk Musterstadt - Block A",
+      "fuel": "Fossil Hard coal",
+      "event_type": "Production unavailability",
+      "planned": "Unplanned",
+      "reason": "Outage",
+      "start_utc": "2026-11-03T05:40:00Z",
+      "end_utc": "2026-11-06T22:00:00Z",
+      "installed_mw": 750.0,
+      "available_mw": 0.0,
+      "unavailable_mw": 750.0,
+      "bidding_zone": "10Y1001A1001A82H",
+      "published_utc": "2026-11-03T06:02:00Z",
+      "remarks": "Boiler tube leak; unit tripped at 06:40 CET. Return expected 6 Nov 23:00 CET after repair."
+    },
+    {
+      "synthetic": true,
+      "message_id": "SYNTH000002_0#0000_001",
+      "event_id": "SYNTH000002_0#0000",
+      "version": 1,
+      "unit": "Beispiel Speicher GmbH - BESS Beispielfeld - BESS Beispielfeld",
+      "fuel": "Other",
+      "event_type": "Production unavailability",
+      "planned": "Planned",
+      "reason": "Maintenance",
+      "start_utc": "2026-12-08T07:00:00Z",
+      "end_utc": "2026-12-08T15:00:00Z",
+      "installed_mw": 40.0,
+      "available_mw": 30.0,
+      "unavailable_mw": 10.0,
+      "bidding_zone": "10Y1001A1001A82H",
+      "published_utc": "2026-12-01T09:15:00Z",
+      "remarks": "Inverter 2 of 4 out for firmware update, 08:00-16:00 local time; 75 % of the site stays available."
+    },
+    {
+      "synthetic": true,
+      "message_id": "SYNTH000003_0#0000_001",
+      "event_id": "SYNTH000003_0#0000",
+      "version": 1,
+      "unit": "Nordsee Beispielwind GmbH - OWP Beispielbank - OWP Beispielbank",
+      "fuel": "Wind Offshore",
+      "event_type": "Production unavailability",
+      "planned": "Unplanned",
+      "reason": "External factors",
+      "start_utc": "2026-10-20T13:00:00Z",
+      "end_utc": "2026-10-21T13:00:00Z",
+      "installed_mw": 400.0,
+      "available_mw": 200.0,
+      "unavailable_mw": 200.0,
+      "bidding_zone": "10Y1001A1001A82H",
+      "published_utc": "2026-10-20T13:20:00Z",
+      "remarks": null
+    }
+  ]
+}

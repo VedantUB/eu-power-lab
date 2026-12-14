@@ -142,3 +142,44 @@ Template:
 - Alternatives considered: hour-overlap threshold only (first version: labelled 60-80 % overlap as "wrong spread", but on the worst days the volume was identical and the loss came from one-hour timing shifts).
 - Why: with one cycle per day, a spread error only costs money when it changes the traded volume.
 - Revisit when: allowing more than one cycle per day.
+
+## 2026-12-14: Part B text licensing and storage
+- Decision: EEX UMM texts and news texts, and every per-item label, stay in gitignored folders (`data/raw/text/`, `data/gold/`). The public repo holds the code, aggregate counts and metrics (`reports/tables/partb_*.csv`), and three invented messages marked synthetic (`docs/examples/synthetic_messages.json`).
+- Why: EEX Transparency's disclaimer allows one copy downloaded to a personal computer for exclusive personal, non-commercial use and forbids republishing without approval. Its robots.txt does not disallow the UMM pages, so small, polite automated collection for personal research is acceptable.
+- Production note: a production system would need EEX's licensed Transparency Data API.
+- Replaces: the earlier gold-set plan to commit the labels as a CSV (data_sources.md, 2026-12-10).
+- Revisit when: EEX approval or the licensed API is available.
+
+## 2026-12-14: EEX UMM collection method
+- Decision: headless Chromium (Playwright) loads the public German power UMM page once per run and sets "Period reported" to the last 3 months through the page's own date-range picker. Typing into the picker is misread, because it reformats the input. The collector then clicks Apply, waits for the filtered data response and checks its status, switches on the hidden columns (Remarks, Installed/Available Capacity, Unit) as the column menu does, and reads all rows of the rendered table. At least 2 s between actions; at most 300 new messages saved per run; cached files are skipped; any HTTP error or challenge text stops the run.
+- Sample: one message per distinct informative remark (at least 30 characters) first, then a seeded random sample interleaved across fuel x planned groups. First run: 305 messages, 181 of them with remarks of at least 30 characters.
+- Alternatives considered: calling the JSON endpoint the page uses (no public documentation; not the licensed API); scraping all 11,762 messages (more than the evaluation needs; less polite).
+- Why: it reads exactly what a visitor sees, with one page load, and the sample covers both the rare free text and every fuel.
+- Revisit when: the period or the sample size changes.
+
+## 2026-12-14: Part B task design, given what the UMMs contain
+- Finding (`reports/tables/partb_umm_coverage.csv`): of 11,762 German power UMMs reported 2026-09-14 to 2026-12-14, 704 have any remarks and 235 have remarks of at least 30 characters (174 distinct texts). Of those 174 texts, 26 state an MW figure and 43 a date or time. Most remarks are numeric codes or a single word; the longer ones are mostly battery-storage operators. MW, start, end and planned/unplanned are almost always given only in the structured fields.
+- Decision: (a) semi-structured parsing is the main task: the LLM reads the whole message rendered as plain text, and the gold labels are the structured fields (automatic, no hand labelling). (b) free text only is run on the informative-remarks subset alone, and each field is scored only where the text states it; fields absent from the text count as correct only if the model returns null (a hallucination test).
+- Alternatives considered: (b) on all messages, with the structured fields as gold. Rejected: the text would not contain the answers, so the score would measure guessing, not extraction.
+- Why: (a) measures reliability honestly; the restricted (b) measures real free-text extraction and hallucination without demanding information the text does not hold.
+- Revisit when: a source with richer operator text is found.
+
+## 2026-12-14: News sources for the hard slice
+- Decision: Clean Energy Wire news list, Bundesnetzagentur press releases and LEAG press releases, from 2026-06-14 onward, fetched through a fetcher that obeys robots.txt (Python's robotparser) and Crawl-delay, waits at least 2 s per host, caches pages, and stops a source on 403/429/5xx. Each title is scored by keywords (2 points per outage word, 1 per market-event word); the 40 highest become event candidates and zero-score energy titles become negatives, 60 items in total. CEW "In brief" and "Dispatch" digests are excluded: each bundles many stories from other outlets and cannot be labelled as one item.
+- Excluded sources: reNEWS (robots.txt disallows all agents and names Claude agents explicitly), Google News RSS (robots.txt disallows /rss), TenneT, Vattenfall, E.ON, Uniper, Amprion and energate (403), offshorewind.biz (429), RWE (robots.txt disallows), Montel (paywalled, no feed). The 50Hertz, TransnetBW and EnBW press pages load their lists with scripts and showed no parseable news list.
+- Result (`reports/tables/partb_news_sources.csv`): 304 items listed; only 30 titles score above zero, so the set is 30 event candidates plus 30 negatives. Most candidates are policy and market news (backup-plant auctions, gas storage, coal exit), not single plant outages.
+- Open: allowed free sources do not carry 40 German plant-outage stories in 6 months; see the options in the session 10 devlog.
+- Revisit when: the labelling shows how many items really contain an event.
+
+## 2026-12-14: Label fields for news
+- Decision: one record per item: has_event (y/n); if yes, the number of distinct events and the main event's type (unplanned_outage, planned_maintenance, closure_or_reserve, grid_or_interconnector, market_event, other), asset as named, fuel, MW affected, start, end, planned/unplanned/unknown, and cause. Blank means "not stated in the text". The fields mirror the UMM structured fields, so news and UMMs are scored with one schema.
+- Alternatives considered: labelling every event in multi-event articles (slow, and rare in this set); free-form notes only (cannot be scored).
+- Why: one comparable schema; "not stated" is explicit, so hallucination can be measured.
+- Revisit when: the schema is frozen in step 2 (after labelling).
+
+## 2026-12-14: News slice, reporting and text privacy
+- Decision: label the 60 news items as collected (30 keyword candidates, 30 negatives). The news slice serves mainly as the hallucination test; real outage prose comes from the 181 UMMs with informative remarks (task b). Results are reported separately for (a) whole-message UMMs, (b) remarks-only UMMs, and the news-and-negatives slice; they are never pooled into one score.
+- Privacy: some remarks name people. No message text, names or excerpts appear in notebook outputs, logs, error messages, the devlog or other docs; only aggregates and the synthetic examples are shown.
+- Alternatives considered: user-supplied outage article URLs (moved to Phase 2); synthetic outage stories (would test the model on invented text).
+- Why: honest scope within the 16 Dec deadline; pooled scores would hide that (a) is near copying while (b) and news are real extraction.
+- Revisit when: Phase 2.

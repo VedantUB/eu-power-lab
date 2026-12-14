@@ -119,9 +119,9 @@ A80 and A77 return an error above 200 records per request (A80: 264 records in 7
 | Candidate | What it is | Result of the check | Verdict |
 |---|---|---|---|
 | ENTSO-E A80 reason text | `<text>` field on outage records | Only short coded labels: "Other" (31) and "External Factors" (7) in one day | Not usable as free text. Still the structured cross-check for Part B. |
-| EEX Transparency, German power UMMs (eex-transparency.com/power/de/umms/) | Operators' REMIT inside-information messages, including German plants, with Reason and Remarks free-text fields | Public page loads. Its table is filled from an EEX API that has no public documentation; that API was not called | Most promising, and covers the same plants as ENTSO-E A80. Check EEX's terms of use before collecting from it. |
+| EEX Transparency, German power UMMs (eex-transparency.com/power/de/umms/) | Operators' REMIT inside-information messages, including German plants, with Reason and Remarks free-text fields | Collected 2026-12-14 (see "EEX UMMs: collection and contents" below) | Used. Personal, non-commercial copy only; texts not redistributed. |
 | Nord Pool UMM | REMIT messages (mostly Nordic and Baltic) | Connection failed from this machine (API and web site) | Retry from a browser; probably few DE assets anyway |
-| Clean Energy Wire | English-language German energy news | Connection failed | Retry from a browser |
+| Clean Energy Wire | English-language German energy news | Loads (2026-12-14); robots.txt allows /news | Used for the news slice (see "News sources") |
 | Montel news | Trade press | RSS URL returned 404; articles mostly paywalled | Not suitable |
 | ACER REMIT list of inside information platforms | Lists all platforms where UMMs are published | Page loads | Use to find other platforms that publish German UMMs |
 
@@ -129,24 +129,40 @@ Not recommended: generating texts from A80 records with an LLM. The gold set wou
 
 Chosen (see decisions.md, 2026-12-10): EEX German power UMMs as the main source, subject to EEX's terms of use; hand-collected news and operator press releases as the second source.
 
-## Gold set plan: 150 items by 15 Dec
+## EEX UMMs: collection and contents (2026-12-14)
+- **Terms:** EEX Transparency's disclaimer allows a single copy downloaded to a personal computer for exclusive personal, non-commercial use and forbids republishing without approval. robots.txt allows the UMM pages (it disallows only /typo3/, /typo3conf/, member downloads, `?id=` and `cHash` URLs). Texts stay in `data/raw/text/eex_umm/`, which is gitignored. **Production use would need EEX's licensed Transparency Data API.**
+- **How:** `src/eupl/collect/eex_umm.py` (Playwright, headless). The page shows the last 7 days by default (885 messages on 2026-12-14). With "Period reported" set to 2026-09-14 to 2026-12-14 it shows 11,762 messages. Each row is one message in its latest version; earlier versions sit in the row's detail view.
+- **Fields:** unit ("company - asset - unit"), fuel, event type, planned/unplanned, start and end (UTC, ISO 8601), installed, available and unavailable MW (the page writes thousands with a comma: "1,054.0"), reason (Maintenance, Outage, Other, External factors), remarks, status, bidding zone, publication time, message ID. The ID's last part after `_` is the version (`..._0#8370_041` = version 41).
+- **Remarks content** (`reports/tables/partb_umm_coverage.csv`): 704 of 11,762 messages have remarks; 235 have at least 30 characters (174 distinct texts); 26 of these state MW and 43 a date or time. Common short remarks are numeric codes and single German words for maintenance, failure or "other". Some remarks name people, so no message text, names or excerpts are published anywhere (docs, notebook outputs, logs, error messages); only counts and the synthetic examples.
+- **Times in remarks** are written in local time while the structured fields are in UTC, a useful test of time-zone handling.
 
-| Slice | Items | Source | Why it is in the set |
-|---|---|---|---|
-| Operator UMMs | 90 | EEX German power UMMs, unplanned and planned outages, Oct-Dec 2026 | Main use case. Each can be matched to an ENTSO-E A80/A77 record. |
-| News and press releases | 40 | German utility press pages, plus general energy news | Messier wording; tests extraction beyond templated messages. |
-| Negatives | 20 | Market-news items with no outage event (policy, prices, auctions) | Without texts that contain no event, the hallucination rate cannot be measured. |
+## News sources (2026-12-14)
 
-How to build it:
-1. **Collect (13 Dec):** save each text with its source URL and retrieval date to `data/raw/text/` (gitignored). Keep a small `items.csv` (id, source, url, date, slice). If EEX's terms forbid automated collection, copy the 90 UMMs by hand from the public page (about 2 hours).
-2. **Write labelling rules first (13 Dec):** one page in methodology.md that defines each schema field (asset, country, fuel, MW unavailable, start, end, planned or unplanned) and how to handle edge cases: MW given as "remaining capacity" rather than "lost", open-ended end dates, several units in one message.
-3. **Label (14 Dec):** you label all 150 by hand, without looking at any model output. At about 2 minutes per item that is about 5 hours.
-4. **Consistency check (15 Dec):** re-label 20 random items blind the next morning and count disagreements per field. Disagreements expose fields whose rules are unclear; fix the rules, not just the labels.
-5. **Freeze:** commit the labels (as a CSV in a tracked folder, texts referenced by id and URL) before the first LLM run, so the gold set cannot be tuned to the model.
+| Source | Robots / response | Used |
+|---|---|---|
+| Clean Energy Wire news list (`/news?page=N`) | allowed; 200 | Yes: 255 items since 2026-06-14, digests excluded |
+| Bundesnetzagentur press releases | allowed; 200; date in URL | Yes: 43 items |
+| LEAG press releases | allowed; 200 (first page only; pager URLs carry cHash) | Yes: 6 items |
+| reNEWS | robots.txt groups `User-agent: *` with `Disallow: /` and names Claude agents | No |
+| Google News RSS | robots.txt disallows /rss | No |
+| TenneT, Vattenfall, E.ON, Uniper, Amprion, energate | 403 | No |
+| offshorewind.biz | 429 | No |
+| RWE press | robots.txt disallows | No |
+| 50Hertz, TransnetBW, EnBW press | allowed, but the lists load with scripts | No |
+| pv magazine (feed) | allowed, Crawl-delay 10 s; solar-only content | No |
 
-Cross-check: for the 90 UMMs, compare the hand label and the LLM extraction with the matching ENTSO-E A80/A77 record (unit, MW, start, end). This gives a second accuracy number that does not depend on your own labels.
+Counts per source: `reports/tables/partb_news_sources.csv`. Free, allowed sources contain few reports of single German plant outages; that news is mostly in paywalled trade press.
 
-Risk: the schedule depends on EEX's terms of use and on enough German UMMs in the window. If fewer than 90 usable UMMs exist, extend the window back to mid-2026 rather than lowering the total.
+## Gold set (revised 2026-12-14)
+
+| Slice | Items | Gold labels |
+|---|---|---|
+| EEX UMMs, task (a): whole message as text | 305 | Structured fields (automatic) |
+| EEX UMMs, task (b): informative remarks only | 181 of the 305 | Structured fields, scored only where the text states them |
+| News: event candidates | 30 | Hand labels (`src/eupl/eval/label.py`) |
+| News: negatives | 30 | Hand labels |
+
+Labels stay in `data/gold/` (gitignored, licence). They are frozen before the first LLM run.
 
 ## Open decisions
 None for the data step. Target resolution: hourly in Phase 1 (decisions.md). Client: entsoe-py, with trimming to the requested window and per-day step-count checks (finding 6).
