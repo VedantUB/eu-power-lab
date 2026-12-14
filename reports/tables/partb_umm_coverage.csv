@@ -1,0 +1,9 @@
+measure,count
+messages_in_period,11762
+with_any_remarks,704
+with_remarks_>=_30_chars,235
+distinct_informative_remarks,174
+distinct_informative_with_MW,26
+distinct_informative_with_date_or_time,43
+planned_messages,9769
+unplanned_messages,1993

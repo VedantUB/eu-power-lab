@@ -2,10 +2,11 @@
 # Windows cmd and in a Unix shell. Run `make <target>` from the repo root.
 # A leading `-` lets make continue if that command fails (the ENTSO-E API is often down).
 
-.PHONY: setup data features backtest battery extract evaluate report test lint
+.PHONY: setup data features backtest battery collect label extract evaluate report test lint
 
 setup:      ## create .venv with Python 3.11 and install all dependencies
 	uv sync
+	uv run playwright install chromium
 
 data:       ## File Library history + API refresh of the current year, checks, hourly panel
 	uv run python -m eupl.data.fms
@@ -22,6 +23,13 @@ backtest:   ## walk-forward backtests: baselines, then LEAR + LightGBM -> report
 
 battery:    ## battery backtest on the saved forecasts -> reports/tables/battery_*.csv, figures
 	uv run python -m eupl.battery.run_battery
+
+collect:    ## Part B texts: EEX UMMs (<= 300 new per run) and the 60-item news shortlist
+	uv run python -m eupl.collect.eex_umm
+	uv run python -m eupl.collect.news
+
+label:      ## hand-label the news items (resumable)
+	uv run python -m eupl.eval.label
 
 extract:
 	@echo "extract: not implemented yet"

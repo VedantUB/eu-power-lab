@@ -16,6 +16,10 @@ dependencies = [
 ]
 
 [dependency-groups]
+collect = [
+    "beautifulsoup4>=4.12",  # pulls article text out of news HTML
+    "playwright>=1.66.0", # headless browser for the EEX UMM page (make setup installs Chromium)
+]
 dev = [
     "pytest>=8",
     "ruff>=0.8",
@@ -36,7 +40,7 @@ build-backend = "hatchling.build"
 packages = ["src/eupl"]
 
 [tool.uv]
-default-groups = ["dev", "notebooks"]
+default-groups = ["dev", "notebooks", "collect"]
 
 [tool.ruff]
 line-length = 100

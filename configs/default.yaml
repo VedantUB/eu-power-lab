@@ -23,9 +23,23 @@ download:
     tolerance_eur_mwh: 0.01
     fill_days: ["2026-11-21"]     # no SDAC price on ENTSO-E (API or File Library); see data_sources.md
 
+collect:
+  eex_umm:                        # public UMM page; personal, non-commercial use only (see data_sources.md)
+    url: https://www.eex-transparency.com/power/de/umms
+    months: 3                     # "Period reported" filter: the last 3 months
+    max_messages: 300             # cap per run; the rest waits for a later run
+    delay_seconds: 2              # at least 2 s between page actions
+    informative_chars: 30         # remarks at least this long count as free text worth reading
+    seed: 42                      # fixed sample, so reruns continue the same order
+  news:
+    max_items: 120                # cap on news items fetched per run (before hand selection)
+    delay_seconds: 2
+
 paths:
   raw: data/raw
   interim: data/interim
   processed: data/processed
   logs: logs
   reports: reports
+  text: data/raw/text              # EEX UMMs and news, never committed (licence)
+  gold: data/gold                   # hand labels, never committed
