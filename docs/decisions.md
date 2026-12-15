@@ -172,7 +172,7 @@ Template:
 - Revisit when: the labelling shows how many items really contain an event.
 
 ## 2026-12-14: Label fields for news
-- Decision: one record per item: has_event (y/n); if yes, the number of distinct events and the main event's type (unplanned_outage, planned_maintenance, closure_or_reserve, grid_or_interconnector, market_event, other), asset as named, fuel, MW affected, start, end, planned/unplanned/unknown, and cause. Blank means "not stated in the text". The fields mirror the UMM structured fields, so news and UMMs are scored with one schema.
+- Decision: one record per item: has_event (y/n); if yes, the number of distinct events and, for each event (revised 2026-12-15: all events, not only the main one, so a correct second extraction is not scored as a hallucination), its type (unplanned_outage, planned_maintenance, closure_or_reserve, grid_or_interconnector, market_event, other), asset as named, fuel, MW affected, start, end, planned/unplanned/unknown, and cause. Blank means "not stated in the text". The fields mirror the UMM structured fields, so news and UMMs are scored with one schema.
 - Alternatives considered: labelling every event in multi-event articles (slow, and rare in this set); free-form notes only (cannot be scored).
 - Why: one comparable schema; "not stated" is explicit, so hallucination can be measured.
 - Revisit when: the schema is frozen in step 2 (after labelling).
@@ -183,3 +183,42 @@ Template:
 - Alternatives considered: user-supplied outage article URLs (moved to Phase 2); synthetic outage stories (would test the model on invented text).
 - Why: honest scope within the 16 Dec deadline; pooled scores would hide that (a) is near copying while (b) and news are real extraction.
 - Revisit when: Phase 2.
+
+## 2026-12-14: Machine translation of German news items (labelling aid only)
+- Decision: the 10 German news items (LEAG, Bundesnetzagentur) are translated once by Gemini (`gemini-3.5-flash-lite`, temperature 0, prompt `translate_v1`: keep every number, date and name) through `src/eupl/llm.py`. The labelling tool shows the English text, and `o` shows the original. Translations are cached and gitignored. The extraction model will read the original German.
+- Check: all 10 translations contain the same numbers as the originals (one difference is only formatting: German "1.100" vs English "1,100").
+- Model: `gemini-3.5-flash` returned repeated 503 (overloaded) errors and `gemini-2.5-flash` is closed to new users; the extraction model is chosen separately in step 2.
+- Alternatives considered: Google Translate in the browser (equally good for 10 items, but manual).
+- Why: the LLM wrapper is needed in step 2 anyway, and the translation shows inside the tool.
+- Revisit when: Part B step 2 (model choice for extraction).
+
+## 2026-12-15: News gold labels, provenance and second check
+- Decision: 52 of the 60 news items were labelled by hand. The last 8 (news_052 to news_059) were proposed by Claude with a reason each, read and confirmed by the human labeller, and saved with `labelled_by: claude_proposed_human_confirmed`; records without the field are human-only. Claude also re-read all 52 human labels as a second annotator: agreement on has_event was 52 of 52, so no label changed. Result: 60 items, 1 with events (2 events), 59 negatives.
+- Alternatives: label all 60 by hand (cleanest, but slower near the phase 1 deadline); let Claude label the 8 alone (faster, but an LLM would then be scored partly against labels written by an LLM, which inflates agreement).
+- Why: every label is still decided by a human, and the field keeps the provenance auditable. The labelling tool now records every event in an item, not only the main one, so a correct second extraction is not scored as a hallucination.
+- Consequence: with 1 positive item, the news slice measures false positives and hallucinated fields, not recall; recall comes from the UMM tasks (a) and (b).
+- Revisit: in phase 2, if a second human labeller is available, or when the slice is extended with more event items.
+
+## 2026-12-15: Part B schema frozen (schema_v1)
+- Decision: one JSON schema for every source: `{has_event, events: [{event_type, asset, fuel, capacity_mw, start, end, planned, cause}]}`, enums shared with the labelling tool (src/eupl/extract/schema.py). Null means "not stated"; "unknown" is stored as null. Times are local (Europe/Berlin), "YYYY-MM-DD" or "YYYY-MM-DD HH:MM". capacity_mw is the capacity lost. Answers are validated strictly (pydantic, extra keys forbidden); an invalid answer counts as no prediction.
+- UMM gold mapping: event_type from the planned flag (planned_maintenance / unplanned_outage), fuel through a fixed table (EEX files batteries as "Other", so their gold fuel is "other"), capacity_mw = unavailable capacity, times converted from UTC to local. cause is not scored (free text, no gold).
+- Alternatives: separate schemas per source (simpler prompts, but news and UMM results would not be comparable); scoring cause with string similarity (no reliable gold).
+- Why: frozen before the first run, so neither gold nor metrics can drift towards model output.
+- Revisit: phase 2, if a field proves unscoreable.
+
+## 2026-12-15: Part B scoring rules and dev/test split
+- Decision: (a) per-field accuracy (times to the minute; MW within 1 MW or 1 %; asset by normalised name containment) plus all-fields-correct rate. (b) each field of each remark is classed automatically as stated (the gold value is written in the remark), absent (nothing of that kind written: the right answer is null) or unclear (a different value of that kind, e.g. remaining MW): accuracy on stated, hallucination rate on absent, unclear not scored; dates compared at day level. News: item recall, false-positive rate on the 59 negatives, events matched greedily by asset/fuel/MW, field accuracy and hallucination on matched events. UMMs are split 30 % dev / 70 % test by a hash of the event id; prompt v2 is written only from dev error counts; news is all test.
+- Alternatives: hand-label which fields each of the 181 remarks states (more exact, but hours of work before the deadline); score (b) on all fields (would reward guessing).
+- Why: automatic and reproducible; the unclear class keeps a wrong-field number (e.g. remaining MW) from being counted as an invention. The classing is a heuristic: it misses dates written as words ("next Tuesday"); counted as a limitation.
+- Revisit: phase 2, hand-check a sample of the stated/absent classes.
+
+## 2026-12-15: Anthropic provider in the LLM wrapper
+- Decision: llm.py supports `anthropic` (claude-opus-5-5, effort low, server-side refusal fallback) next to `gemini`. Opus 5.5 takes no temperature, so reproducibility comes from the disk cache. The runs use Gemini (gemini-3.5-flash-lite) because no Anthropic credential is set.
+- Revisit: when a key is available, run the same prompts on both providers and compare.
+
+## 2026-12-15: Prompt v2, test-only run and Part B phase 1 result
+- Decision: v2 adds seven rules, each answering one dev error kind of v1 (invalid answers from "unknown" in date fields, batteries called "battery" where the fuel field says "Other", fuels inferred when none was stated, planned/MW filled without a statement). v2 runs on the test split only and v1 vs v2 is reported on test; no further prompt version in phase 1.
+- Alternatives: a v3 targeting v2's test weaknesses (low MW recall in remarks, missed commissioning in news) - rejected, because it would be written from test errors; run v2 on dev as well (costs 148 calls against a 500-a-day free quota).
+- Why: keeps the test numbers honest; the free tier allows 500 calls a day per model (v1 hit the cap; the run was finished with a second API key, same model).
+- Result (test, reports/tables/partb_metrics.csv): (a) all fields correct 79.2 % → 92.1 %; (b) valid answers 23.8 % → 99.2 %, MW hallucination 0/87 in v2 but MW recall 1/24; news false positives 2/59 → 0/59, the single event item missed by both.
+- Revisit: phase 2: a fresh dev/test news set with more event items (including commissioning), a v3 written from a new dev split, and the same prompts on a second provider.

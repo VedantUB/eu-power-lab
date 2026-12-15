@@ -1,0 +1,11 @@
+version,task,field,kind,count
+extract_v1,umm_full,event_type,wrong_value,2
+extract_v1,umm_full,fuel,battery_for_other,19
+extract_v1,umm_full,fuel,wrong_value,3
+extract_v1,umm_remarks,(answer),invalid_schema,42
+extract_v1,umm_remarks,capacity_mw,hallucinated,1
+extract_v1,umm_remarks,capacity_mw,missing,2
+extract_v1,umm_remarks,end,hallucinated,2
+extract_v1,umm_remarks,planned,hallucinated,4
+extract_v1,umm_remarks,planned,missing,1
+extract_v1,umm_remarks,start,hallucinated,4

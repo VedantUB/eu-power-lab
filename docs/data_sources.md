@@ -166,3 +166,8 @@ Labels stay in `data/gold/` (gitignored, licence). They are frozen before the fi
 
 ## Open decisions
 None for the data step. Target resolution: hourly in Phase 1 (decisions.md). Client: entsoe-py, with trimming to the requested window and per-day step-count checks (finding 6).
+
+## ENTSO-E A80 for the Part B cross-check (2026-12-15)
+- One query, DE-LU, 2026-09-01 to 2027-01-01 (entsoe-py `query_unavailability_of_generation_units`, which pages past the 200-record limit itself): 5,814 records, cached in data/raw/entsoe_unavailability_a80.parquet.
+- Plant types present: lignite, gas, pumped storage, hard coal, coal-derived gas, hydro reservoir, oil. No wind, solar or battery records, so UMMs for those units cannot be confirmed from A80 (they make up most of the collected UMMs).
+- Result table: reports/tables/partb_entsoe_crosscheck.csv (counts per fuel and per planned/unplanned, no unit names).
