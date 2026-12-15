@@ -31,11 +31,13 @@ collect:    ## Part B texts: EEX UMMs (<= 300 new per run) and the 60-item news 
 label:      ## hand-label the news items (resumable)
 	uv run python -m eupl.eval.label
 
-extract:
-	@echo "extract: not implemented yet"
+extract:    ## LLM extraction, prompts v1 and v2, all three Part B tasks (cached, resumable)
+	uv run python -m eupl.extract.run --version extract_v1
+	uv run python -m eupl.extract.run --version extract_v2 --split test
 
-evaluate:
-	@echo "evaluate: not implemented yet"
+evaluate:   ## Part B metrics and dev error table, ENTSO-E cross-check -> reports/tables/partb_*.csv
+	uv run python -m eupl.eval.evaluate
+	uv run python -m eupl.eval.crosscheck
 
 report:
 	@echo "report: not implemented yet"
