@@ -17,14 +17,10 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
+from eupl.collect.translate import load_translations
 from eupl.config import load_config
+from eupl.extract.schema import EVENT_TYPES, FUELS, PLANNED  # one schema for labels and models
 
-EVENT_TYPES = ["unplanned_outage", "planned_maintenance", "closure_or_reserve",
-               "grid_or_interconnector", "market_event", "other"]  # fmt: skip
-FUELS = ["lignite", "hard_coal", "gas", "oil", "nuclear", "hydro", "pumped_storage",
-         "wind_onshore", "wind_offshore", "solar", "battery", "biomass_waste", "other",
-         "unknown"]  # fmt: skip
-PLANNED = ["planned", "unplanned", "unknown"]
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -62,19 +58,24 @@ def label_item(item: dict, read: Callable[[str], str] = input) -> dict:
     has = choose("Does the text report a concrete event (y/n)?", ["y", "n"], read)
     rec: dict = {"id": item["id"], "has_event": has == "y", "events": []}
     if has == "y":
-        n = int(ask("How many distinct events? (label the main one) [1]: ",
+        n = int(ask("How many distinct events? [1]: ",
                     lambda x: x.isdigit() and int(x) >= 1, read) or 1)  # fmt: skip
         rec["n_events"] = n
-        ev = {"event_type": choose("event type", EVENT_TYPES, read),
-              "asset": ask("asset / unit / company (as named): ", bool, read) or None,
-              "fuel": choose("fuel", FUELS, read),
-              "capacity_mw": ask("MW affected (number, blank if none): ", number, read),
-              "start": ask("start YYYY-MM-DD: ", DATE.match, read) or None,
-              "end": ask("end YYYY-MM-DD: ", DATE.match, read) or None,
-              "planned": choose("planned?", PLANNED, read),
-              "cause": ask("cause in a few words: ", bool, read) or None}  # fmt: skip
-        ev["capacity_mw"] = float(ev["capacity_mw"]) if ev["capacity_mw"] else None
-        rec["events"].append(ev)
+        # Every event is labelled, not just the main one: with only one in the gold set, a
+        # model that correctly extracts the second would be scored as hallucinating it.
+        for k in range(1, n + 1):
+            if n > 1:
+                print(f"--- event {k} of {n} ---")
+            ev = {"event_type": choose("event type", EVENT_TYPES, read),
+                  "asset": ask("asset / unit / company (as named): ", bool, read) or None,
+                  "fuel": choose("fuel", FUELS, read),
+                  "capacity_mw": ask("MW affected (number, blank if none): ", number, read),
+                  "start": ask("start YYYY-MM-DD: ", DATE.match, read) or None,
+                  "end": ask("end YYYY-MM-DD: ", DATE.match, read) or None,
+                  "planned": choose("planned?", PLANNED, read),
+                  "cause": ask("cause in a few words: ", bool, read) or None}  # fmt: skip
+            ev["capacity_mw"] = float(ev["capacity_mw"]) if ev["capacity_mw"] else None
+            rec["events"].append(ev)
     rec["notes"] = ask("notes (optional): ", bool, read) or None
     rec["labelled_at"] = datetime.now().isoformat(timespec="seconds")
     return rec
@@ -85,6 +86,8 @@ def show(item: dict, full: bool = False) -> None:
     text = item["text"] if full else item["text"][:2500]
     print("\n" + "=" * 78)
     print(f"{item['id']}  {item['source']}  {item['date']}\n{item['url']}\n")
+    if item.get("translated"):
+        print("[machine translation from German (Gemini); type o for the original]\n")
     print(textwrap.fill(item["title"], 78) + "\n")
     for para in text.split("\n"):
         print(textwrap.fill(para, 78) + "\n")
@@ -116,14 +119,25 @@ def main() -> None:
     todo = [i for i in items if i["id"] == args.redo] if args.redo else \
         [i for i in items if i["id"] not in done]  # fmt: skip
     print(f"{len(done)} of {len(items)} labelled; {len(todo)} to go. q quits at any prompt.")
+    trans = load_translations(cfg.path("text") / "news" / "translations.jsonl")
     for k, item in enumerate(todo, 1):
-        show(item)
-        key = input(f"({k}/{len(todo)}) Enter to label, m for full text, q to quit: ").strip()
-        if key == "q":
-            print("Stopped; saved labels are kept.")
-            return
-        if key == "m":
-            show(item, full=True)
+        t = trans.get(item["id"])
+        # Show English if a translation exists; the label is about facts, so either view works.
+        view = {**item, "title": t["title_en"], "text": t["text_en"], "translated": True} \
+            if t else item  # fmt: skip
+        show(view)
+        while True:  # m and o can be typed several times before labelling
+            key = input(f"({k}/{len(todo)}) Enter to label, m full text, o original German, "
+                        "q quit: ").strip()  # fmt: skip
+            if key == "q":
+                print("Stopped; saved labels are kept.")
+                return
+            if key == "m":
+                show(view, full=True)
+            elif key == "o":
+                show(item, full=True)
+            else:
+                break
         try:
             rec = label_item(item)
         except Quit:

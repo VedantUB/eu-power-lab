@@ -5,14 +5,16 @@ description = "Forecasting and market-intelligence tools for the German-Luxembou
 readme = "README.md"
 requires-python = ">=3.11,<3.12"
 dependencies = [
-    "entsoe-py>=0.8.1",     # ENTSO-E Transparency API client (returns pandas objects)
+    "entsoe-py>=0.8.1", # ENTSO-E Transparency API client (returns pandas objects)
     "pandas>=2.2",
-    "pyarrow>=17",          # parquet engine for the data/raw cache
-    "python-dotenv>=1.0",   # reads secrets from .env
-    "pyyaml>=6.0",          # reads configs/*.yaml
+    "pyarrow>=17", # parquet engine for the data/raw cache
+    "python-dotenv>=1.0", # reads secrets from .env
+    "pyyaml>=6.0", # reads configs/*.yaml
     "requests>=2.32",
-    "scikit-learn>=1.5",    # Lasso / LassoLarsIC for LEAR
-    "lightgbm>=4.5",        # gradient-boosted trees
+    "scikit-learn>=1.5", # Lasso / LassoLarsIC for LEAR
+    "lightgbm>=4.5", # gradient-boosted trees
+    "google-genai>=1.0",
+    "anthropic>=1.0",
 ]
 
 [dependency-groups]
