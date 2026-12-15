@@ -2,7 +2,7 @@
 # Windows cmd and in a Unix shell. Run `make <target>` from the repo root.
 # A leading `-` lets make continue if that command fails (the ENTSO-E API is often down).
 
-.PHONY: setup data features backtest battery collect label extract evaluate report test lint
+.PHONY: setup data features backtest battery collect label extract evaluate report test lint guide
 
 setup:      ## create .venv with Python 3.11 and install all dependencies
 	uv sync
@@ -48,3 +48,6 @@ test:
 lint:       ## check style and likely bugs, then check formatting
 	uv run ruff check src tests
 	uv run ruff format --check src tests
+
+guide:      ## compile the private project guide (notes/project_guide, gitignored) with Tectonic
+	cd notes/project_guide && FONTCONFIG_FILE="$$PWD/fonts.conf" tectonic project_guide.tex
